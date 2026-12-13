@@ -40,8 +40,7 @@ rustup target add wasm32-unknown-unknown
 Upload `dist/lineage-below-web.zip` to itch.io as an HTML5 game ("This file will be played in
 the browser"). Optional: install `wasm-opt` (binaryen) first for a smaller WASM.
 
-Every push to `main` rebuilds the web version and publishes it to GitHub Pages (the `gh-pages`
-branch) through `.github/workflows/pages.yml`.
+Every push to `main` rebuilds the web version and publishes it to GitHub Pages through `.github/workflows/pages.yml`.
 
 To try it locally: `python3 -m http.server -d dist/web 8000` and open http://localhost:8000.
 
