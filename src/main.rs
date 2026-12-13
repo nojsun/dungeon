@@ -126,7 +126,10 @@ fn sounds(g: &mut game::Game, b: &Snapshot) {
             _ => match g.card.scene.biome {
                 0 => audio::Mood::Crypt,
                 1 => audio::Mood::Grotto,
-                _ => audio::Mood::Vault,
+                2 => audio::Mood::Vault,
+                3 => audio::Mood::Frost,
+                4 => audio::Mood::Forge,
+                _ => audio::Mood::Temple,
             },
         }
     });

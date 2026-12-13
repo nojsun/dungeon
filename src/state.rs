@@ -248,6 +248,9 @@ impl World {
                 res("silver_vein", 4, 4),
                 res("pearl_bed", 3, 4),
                 res("hive", 3, 2),
+                res("frost_lilies", 3, 3),
+                res("obsidian", 4, 4),
+                res("temple_idols", 2, 5),
             ],
             ancestors: vec![],
             events: vec![],
@@ -270,7 +273,18 @@ impl World {
     }
 
     pub fn res(&mut self, id: &str) -> &mut Resource {
-        self.resources.iter_mut().find(|r| r.id == id).expect("unknown resource")
+        if let Some(i) = self.resources.iter().position(|r| r.id == id) {
+            return &mut self.resources[i];
+        }
+        // older saves predate the deeper realms' resources
+        let (max, gens) = match id {
+            "frost_lilies" => (3, 3),
+            "obsidian" => (4, 4),
+            "temple_idols" => (2, 5),
+            _ => (3, 3),
+        };
+        self.resources.push(Resource { id: id.to_string(), stock: max, max, regrow_in: 0, regrow_gens: gens, depleted_by: String::new(), depleted_gen: 0 });
+        self.resources.last_mut().unwrap()
     }
 
     pub fn has_furn(&self, f: Furn) -> bool {

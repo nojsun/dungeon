@@ -35,6 +35,9 @@ pub enum SceneKind {
     Gate,
     Enemy,
     Home,
+    IceTomb,
+    LavaFlow,
+    TrapHall,
 }
 
 /// What the home scene shows: house level, furnishings (bit per `Furn`) and the family
@@ -420,6 +423,35 @@ impl Game {
             self.hurt(1, bi!("was drained dry by a cursed blade", "fue desangrado por una hoja maldita"));
             self.note(tr!("The cursed blade drinks from you. (-1 health)", "La hoja maldita bebe de ti. (-1 salud)"));
         }
+        // the deeper realms each have their own hazard, warded off by one item
+        let h = self.h();
+        let decisions = h.decisions;
+        if biome == 3 && !h.has(ItemId::FurCloak) && decisions % 2 == 0 {
+            if h.hunger > 0 {
+                h.hunger -= 1;
+                h.food_used += 1;
+                self.note(tr!("The cold gnaws at you; your body burns food to stay warm. (-1 hunger)", "El frío te roe; tu cuerpo quema comida para no helarse. (-1 hambre)"));
+            } else {
+                self.hurt(1, bi!("froze to death in the Rimefrost", "murió congelado en la Escarcha"));
+                self.note(tr!("Frost creeps into your bones. (-1 health)", "La escarcha se mete en tus huesos. (-1 salud)"));
+            }
+        }
+        if biome == 4 && !self.h().has(ItemId::CinderBoots) && self.rng.chance(0.3) {
+            self.sfx.push(Sfx::Hurt);
+            self.hurt(2, bi!("was burned alive on the Forge floor", "murió quemado en el suelo de la Forja"));
+            self.note(tr!("The rock under your feet is glowing. Your boots smoke. (-2 health)", "La roca bajo tus pies brilla. Tus botas humean. (-2 salud)"));
+        }
+        if biome == 5 && self.rng.chance(0.22) {
+            if self.h().has(ItemId::ProbingPole) {
+                if self.rng.chance(0.4) {
+                    self.note(tr!("Your pole sinks a floor stone with a click. Darts hiss across the empty air ahead.", "Tu pértiga hunde una losa con un clic. Los dardos silban en el aire vacío ante ti."));
+                }
+            } else {
+                self.sfx.push(Sfx::Hurt);
+                self.hurt(3, bi!("was killed by a temple trap", "murió en una trampa del templo"));
+                self.note(tr!("A stone sinks under your heel. Darts fly from the walls. (-3 health)", "Una losa se hunde bajo tu talón. Vuelan dardos de los muros. (-3 salud)"));
+            }
+        }
         // spores in the Grotto
         let h = self.h();
         if biome == 1 && !h.has(ItemId::SporeMask) && self.rng.chance(0.12 * spores) {
@@ -803,6 +835,9 @@ impl Game {
                         "glowcaps" => tr!("Glowcaps have crept back over the Grotto's ashes.", "Los hongos brillantes han vuelto a cubrir las cenizas de la Gruta."),
                         "silver_vein" => tr!("Miners say the silver vein has been found again, deeper in the rock.", "Los mineros dicen que la veta de plata ha reaparecido, más adentro."),
                         "pearl_bed" => tr!("Pearls have grown back in the Drowned Vault's pools.", "Las perlas han vuelto a crecer en los estanques de la Bóveda."),
+                        "frost_lilies" => tr!("Frost lilies bloom again in the Rimefrost ice.", "Los lirios de escarcha vuelven a florecer en el hielo."),
+                        "obsidian" => tr!("The Forge's lava has cooled into fresh obsidian.", "La lava de la Forja se ha enfriado en obsidiana nueva."),
+                        "temple_idols" => tr!("Temple priests' ghosts have set new idols on the altars below.", "Los fantasmas de los sacerdotes han puesto nuevos ídolos en los altares."),
                         _ => tr!("The pale hive in the Grotto is humming again.", "La colmena pálida de la Gruta vuelve a zumbar."),
                     });
                 }
@@ -908,15 +943,36 @@ impl Game {
     }
 
     fn route_card(&mut self) {
-        let mut choices = vec![ch(tr!("Enter {}", "Entrar en {}", BIOMES[0].name.t()), |g| g.descend(1))];
-        for (i, b) in BIOMES.iter().enumerate().skip(1) {
-            if self.world.realms.contains(&(i as u32)) {
-                let depth = i as u32 * ROOMS_PER_BIOME + 1;
-                choices.push(ch(tr!("Take the family route to {}", "Tomar la ruta familiar a {}", b.name.t()), move |g| g.descend(depth)));
-            }
-        }
-        if choices.len() == 1 {
+        self.route_page(0)
+    }
+
+    /// Choose a realm to enter. With many routes known they are shown three at a time.
+    fn route_page(&mut self, page: usize) {
+        let realms: Vec<usize> = (0..BIOMES.len()).filter(|i| *i == 0 || self.world.realms.contains(&(*i as u32))).collect();
+        if realms.len() == 1 {
             return self.descend(1);
+        }
+        let per = if realms.len() <= 4 { 4 } else { 3 };
+        let pages = realms.len().div_ceil(per);
+        let page = page % pages;
+        let mut choices = vec![];
+        for &i in realms.iter().skip(page * per).take(per) {
+            let depth = i as u32 * ROOMS_PER_BIOME + 1;
+            let name = BIOMES[i].name.t();
+            let label = if i == 0 {
+                tr!("Enter {}", "Entrar en {}", name)
+            } else {
+                match realm_need(i) {
+                    Some(need) if !self.hero.as_ref().map(|h| h.has(need)).unwrap_or(false) => {
+                        tr!("Route to {} (no {})", "Ruta a {} (sin {})", name, item(need).name.t())
+                    }
+                    _ => tr!("Take the family route to {}", "Tomar la ruta familiar a {}", name),
+                }
+            };
+            choices.push(ch(label, move |g| g.descend(depth)));
+        }
+        if pages > 1 {
+            choices.push(ch(tr!("Other routes...", "Otras rutas..."), move |g| g.route_page(page + 1)));
         }
         choices.push(ch(tr!("Not today", "Hoy no"), |g| g.town_card()));
         let scene = self.scene(SceneKind::Village);
@@ -950,6 +1006,13 @@ impl Game {
         }
         if b == 2 && !self.h().has(ItemId::Torch) {
             self.note(tr!("You have no torch. The Vault is utterly dark.", "No tienes antorcha. La Bóveda está completamente a oscuras."));
+        }
+        if b >= 3 {
+            if let Some(need) = realm_need(b) {
+                if !self.h().has(need) {
+                    self.note(tr!("You came without a {}. This realm will make you pay for it.", "Has venido sin {}. Este reino te lo hará pagar.", item(need).name.t()));
+                }
+            }
         }
         self.last_room = 255;
         self.next_room();
@@ -1833,6 +1896,9 @@ pub fn resource_name(id: &str) -> &'static str {
         "glowcaps" => tr_s("Glowcap patch", "Parcela de hongos brillantes"),
         "silver_vein" => tr_s("Silver vein", "Veta de plata"),
         "pearl_bed" => tr_s("Pearl bed", "Lecho de perlas"),
+        "frost_lilies" => tr_s("Frost lilies", "Lirios de escarcha"),
+        "obsidian" => tr_s("Obsidian flow", "Colada de obsidiana"),
+        "temple_idols" => tr_s("Temple idols", "Ídolos del templo"),
         _ => tr_s("Pale hive", "Colmena pálida"),
     }
 }
@@ -2001,6 +2067,51 @@ mod tests {
     }
 
     #[test]
+    fn deeper_realms_play() {
+        let dir = std::env::temp_dir().join(format!("lb_test_deep_{}", std::process::id()));
+        std::env::set_var("XDG_DATA_HOME", &dir);
+        std::env::set_var("HOME", &dir);
+        let mut seen = [0u32; 6];
+        for seed in 0..4u64 {
+            let mut g = Game::new(seed * 104729 + 3);
+            let mut r = Rng::new(seed + 99);
+            for _ in 0..4000 {
+                if g.overlay != Overlay::None {
+                    g.overlay = Overlay::None;
+                    continue;
+                }
+                let in_dungeon = g.hero.as_ref().map(|h| h.in_dungeon).unwrap_or(true);
+                if !in_dungeon && g.card.scene.kind == SceneKind::Village && r.chance(0.5) {
+                    let b = r.range(3, 6) as u32;
+                    if r.chance(0.5) {
+                        for id in [ItemId::FurCloak, ItemId::CinderBoots, ItemId::ProbingPole] {
+                            g.h().pack.push(Item::new(id));
+                        }
+                    }
+                    g.descend(b * ROOMS_PER_BIOME + 1);
+                }
+                if g.hero.as_ref().map(|h| h.in_dungeon).unwrap_or(false) {
+                    seen[g.biome()] += 1;
+                }
+                let n = g.card.choices.len();
+                assert!(n >= 1 && n <= 5, "card '{}' has {} choices", g.card.title, n);
+                let enabled: Vec<usize> = (0..n).filter(|i| g.card.choices[*i].enabled).collect();
+                assert!(!enabled.is_empty(), "card '{}' has no enabled choice", g.card.title);
+                let pick = *r.pick(&enabled);
+                if g.card.choices[pick].label.contains("new bloodline") {
+                    g.choose(enabled[0]);
+                } else {
+                    g.choose(pick);
+                }
+            }
+        }
+        for b in 3..6 {
+            assert!(seen[b] > 20, "realm {b} barely visited: {seen:?}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn save_roundtrip() {
         let mut rng = Rng::new(5);
         let w = World::new(&mut rng);
@@ -2009,7 +2120,7 @@ mod tests {
         let txt = s.serialize_json();
         let back = Save::deserialize_json(&txt).expect("parse");
         assert_eq!(back.world.family, s.world.family);
-        assert_eq!(back.world.resources.len(), 5);
+        assert_eq!(back.world.resources.len(), 8);
     }
 }
 

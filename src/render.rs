@@ -241,6 +241,33 @@ fn palette(biome: usize) -> Pal {
             ambient: vec3(0.15, 0.21, 0.24),
             fog: vec3(0.02, 0.045, 0.05),
         },
+        3 => Pal {
+            wall: rgb(0.44, 0.55, 0.68),
+            floor: rgb(0.40, 0.48, 0.58),
+            trim: rgb(0.62, 0.78, 0.92),
+            wood: rgb(0.36, 0.30, 0.28),
+            torch: vec3(0.62, 0.86, 1.0),
+            ambient: vec3(0.15, 0.19, 0.26),
+            fog: vec3(0.07, 0.09, 0.13),
+        },
+        4 => Pal {
+            wall: rgb(0.24, 0.19, 0.19),
+            floor: rgb(0.20, 0.15, 0.14),
+            trim: rgb(0.38, 0.24, 0.17),
+            wood: rgb(0.30, 0.20, 0.15),
+            torch: vec3(1.0, 0.45, 0.12),
+            ambient: vec3(0.30, 0.13, 0.09),
+            fog: vec3(0.09, 0.025, 0.012),
+        },
+        5 => Pal {
+            wall: rgb(0.50, 0.53, 0.38),
+            floor: rgb(0.44, 0.41, 0.30),
+            trim: rgb(0.30, 0.52, 0.34),
+            wood: rgb(0.45, 0.32, 0.18),
+            torch: vec3(1.0, 0.74, 0.32),
+            ambient: vec3(0.20, 0.25, 0.18),
+            fog: vec3(0.03, 0.05, 0.03),
+        },
         _ => Pal {
             wall: rgb(0.34, 0.42, 0.42),
             floor: rgb(0.10, 0.22, 0.26),
@@ -460,6 +487,123 @@ fn room_shell(mb: &mut MeshBuilder, biome: usize, p: &Pal, openings: &[(f32, f32
                 anchors.push(vec3(x + x.signum() * -0.4, 1.0, z));
             }
         }
+        3 => {
+            // the Rimefrost: ice-block halls, icicles and glowing crystal clusters
+            floor_tiles(mb, p.floor, false);
+            brick_wall(mb, -W, FRONT, BACK, 4.2, p.wall);
+            brick_wall(mb, W, FRONT, BACK, 4.2, p.wall);
+            back_wall(mb, p.wall, openings);
+            for _ in 0..18 {
+                let x = (mb.rng.f32() - 0.5) * 2.0 * W;
+                let z = BACK + mb.rng.f32() * (FRONT - BACK);
+                let len = 0.4 + mb.rng.f32() * 1.2;
+                mb.prism(vec3(x, 4.4, z), 0.16, 0.0, -len, 4, p.trim, 0.25);
+            }
+            // snow drifts along the walls
+            for side in [-1.0f32, 1.0] {
+                let mut z = FRONT;
+                while z > BACK {
+                    let s = 0.6 + mb.rng.f32() * 0.5;
+                    mb.cube(vec3(side * (W - 0.5), 0.1, z), vec3(1.0, s * 0.4, 1.3), rgb(0.70, 0.76, 0.84), 0.15, 0.0);
+                    z -= 1.2;
+                }
+            }
+            for (x, z) in [(-W + 0.7, -1.5f32), (W - 0.7, -4.0), (-W + 0.8, -7.5), (W - 0.7, -10.0)] {
+                for k in 0..4 {
+                    let o = vec3((k as f32 - 1.5) * 0.18, 0.0, (k % 2) as f32 * 0.2);
+                    let h = 0.5 + mb.rng.f32() * 0.7;
+                    mb.prism(vec3(x, 0.0, z) + o, 0.12, 0.0, h, 4, rgb(p.torch.x, p.torch.y, p.torch.z), 0.85);
+                }
+                anchors.push(vec3(x + x.signum() * -0.4, 1.2, z));
+            }
+        }
+        4 => {
+            // the Molten Forge: black rock, glowing lava channels and falls
+            let mut z = FRONT;
+            while z > BACK {
+                let mut x = -W;
+                while x < W {
+                    let edge = x < -W + 1.0 || x > W - 2.2;
+                    if edge {
+                        mb.quad([vec3(x, 0.02, z), vec3(x + 1.2, 0.02, z), vec3(x + 1.2, 0.02, z - 1.2), vec3(x, 0.02, z - 1.2)], rgb(1.0, 0.42, 0.08), 0.95);
+                    } else {
+                        let c = mb.vary(p.floor, 0.3);
+                        let h = mb.rng.f32() * 0.12;
+                        mb.cube(vec3(x + 0.6, -0.1 + h, z - 0.6), vec3(1.16, 0.2, 1.16), c, 0.15, 0.0);
+                        if mb.rng.chance(0.18) {
+                            mb.bx(vec3(x + 0.6, 0.01 + h, z - 0.6), vec3(0.9, 0.02, 0.06), rgb(1.0, 0.5, 0.1));
+                        }
+                    }
+                    x += 1.2;
+                }
+                z -= 1.2;
+            }
+            for side in [-1.0f32, 1.0] {
+                let mut z = FRONT;
+                while z > BACK - 1.0 {
+                    let s = 1.0 + mb.rng.f32() * 1.3;
+                    let y = mb.rng.f32() * 3.2;
+                    let c = mb.vary(p.wall, 0.35);
+                    let xo = mb.rng.f32() * 0.4;
+                    mb.cube(vec3(side * (W + 0.3 + xo), y + s * 0.5, z), Vec3::splat(s), c, 0.5, 0.0);
+                    z -= s * 0.6;
+                }
+            }
+            back_wall(mb, p.wall, openings);
+            // lava falls pouring down the walls
+            for (x, z) in [(-W + 0.4, -2.0f32), (W - 0.4, -5.5), (-W + 0.4, -9.0)] {
+                mb.bx(vec3(x, 2.2, z), vec3(0.25, 4.4, 0.7), rgb(1.0, 0.55, 0.12));
+                mb.cube(vec3(x, 2.2, z), vec3(0.2, 4.4, 0.6), rgb(1.0, 0.7, 0.2), 0.0, 1.0);
+                anchors.push(vec3(x + x.signum() * -0.8, 1.0, z));
+            }
+            anchors.push(vec3(W - 1.6, 0.6, -10.0));
+            // obsidian spikes
+            for _ in 0..8 {
+                let x = (mb.rng.f32() - 0.5) * 2.0 * (W - 1.0);
+                let z = BACK + 1.0 + mb.rng.f32() * 6.0;
+                let h = 0.5 + mb.rng.f32() * 0.8;
+                mb.prism(vec3(x, 0.0, z), 0.18, 0.0, h, 4, rgb(0.10, 0.08, 0.12), 0.0);
+            }
+        }
+        5 => {
+            // the Sunken Temple: carved stone, stepped pillars, vines and braziers
+            floor_tiles(mb, p.floor, false);
+            brick_wall(mb, -W, FRONT, BACK, 4.5, p.wall);
+            brick_wall(mb, W, FRONT, BACK, 4.5, p.wall);
+            back_wall(mb, p.wall, openings);
+            for z in [1.0f32, -4.0, -9.0] {
+                for side in [-1.0f32, 1.0] {
+                    let x = side * (W - 0.55);
+                    for k in 0..4 {
+                        let w = 1.0 - k as f32 * 0.12;
+                        mb.cube(vec3(x, 0.45 + k as f32 * 0.9, z), vec3(w, 0.86, w), if k % 2 == 0 { p.wall } else { p.trim }, 0.03, 0.0);
+                    }
+                    // serpent head carving on top
+                    mb.cube(vec3(x - side * 0.2, 3.85, z + 0.25), vec3(0.5, 0.35, 0.7), p.trim, 0.03, 0.0);
+                    mb.cube(vec3(x - side * 0.3, 3.95, z + 0.55), vec3(0.08, 0.08, 0.05), rgb(1.0, 0.85, 0.3), 0.0, 0.8);
+                }
+                mb.cube(vec3(0.0, 4.3, z), vec3(2.0 * W, 0.4, 0.5), p.wall, 0.03, 0.0);
+            }
+            // hanging vines
+            for _ in 0..16 {
+                let side = if mb.rng.chance(0.5) { -1.0 } else { 1.0 };
+                let x = side * (W - 0.15 - mb.rng.f32() * 0.4);
+                let z = BACK + mb.rng.f32() * (FRONT - BACK);
+                let len = 0.8 + mb.rng.f32() * 2.0;
+                let c = mb.vary(rgb(0.25, 0.48, 0.20), 0.3);
+                mb.bx(vec3(x, 4.4 - len * 0.5, z), vec3(0.06, len, 0.06), c);
+                mb.cube(vec3(x, 4.4 - len, z), vec3(0.18, 0.12, 0.18), c, 0.05, 0.0);
+            }
+            for z in [-1.5f32, -6.5] {
+                for side in [-1.0f32, 1.0] {
+                    let pos = vec3(side * (W - 1.3), 0.0, z);
+                    mb.prism(pos, 0.12, 0.12, 0.9, 5, p.wall, 0.0);
+                    mb.prism(pos + vec3(0.0, 0.9, 0.0), 0.15, 0.32, 0.2, 6, rgb(0.55, 0.40, 0.18), 0.0);
+                    mb.prism(pos + vec3(0.0, 1.05, 0.0), 0.2, 0.0, 0.45, 5, rgb(p.torch.x, p.torch.y, p.torch.z), 1.0);
+                    anchors.push(pos + vec3(0.0, 1.6, 0.3));
+                }
+            }
+        }
         _ => {
             floor_tiles(mb, p.floor, true);
             // stepping stones through the water
@@ -621,6 +765,150 @@ fn figure(mb: &mut MeshBuilder, look: Look, big: bool) -> Option<(Vec3, Vec3)> {
             }
             eyes(mb, vec3(0.0, 1.66 * h, 0.17 * h), 0.07 * h, rgb(0.6, 1.0, 0.8));
             None
+        }
+        Look::Wolf => {
+            let fur = rgb(0.90, 0.93, 0.98);
+            let dark = rgb(0.62, 0.70, 0.82);
+            mb.cube(vec3(0.0, 0.6, 0.0), vec3(0.7, 0.62, 1.4), fur, 0.08, 0.0);
+            mb.cube(vec3(0.0, 0.85, 0.55), vec3(0.8, 0.55, 0.5), fur, 0.1, 0.0); // ruff
+            mb.cube(vec3(0.0, 0.85, 0.95), vec3(0.42, 0.38, 0.45), fur, 0.04, 0.0);
+            mb.cube(vec3(0.0, 0.74, 1.25), vec3(0.24, 0.2, 0.3), dark, 0.02, 0.0);
+            mb.bx(vec3(0.0, 0.8, 1.41), vec3(0.08, 0.06, 0.03), rgb(0.1, 0.1, 0.12));
+            for x in [-0.14f32, 0.14] {
+                mb.prism(vec3(x, 1.02, 0.9), 0.08, 0.0, 0.22, 4, dark, 0.0);
+            }
+            for (x, z) in [(-0.25, 0.5), (0.25, 0.5), (-0.25, -0.5), (0.25, -0.5)] {
+                mb.bx(vec3(x, 0.2, z), vec3(0.16, 0.4, 0.16), dark);
+            }
+            mb.cube(vec3(0.0, 0.75, -0.95), vec3(0.18, 0.18, 0.6), fur, 0.06, 0.0);
+            eyes(mb, vec3(0.0, 0.92, 1.18), 0.11, rgb(0.4, 0.8, 1.0));
+            Some((vec3(0.0, 0.9, 1.6), vec3(0.4, 0.75, 1.0)))
+        }
+        Look::Thane => {
+            let ice = rgb(0.60, 0.72, 0.84);
+            humanoid(mb, o, 1.2, ice, rgb(0.75, 0.85, 0.95), 0.05);
+            mb.cube(vec3(0.0, 1.98, 0.05), vec3(0.44, 0.42, 0.44), shade(ice, 0.8), 0.03, 0.0);
+            for x in [-0.28f32, 0.28] {
+                mb.prism(vec3(x, 2.1, 0.05), 0.07, 0.0, 0.35, 4, rgb(0.92, 0.95, 1.0), 0.0);
+            }
+            mb.cube(vec3(0.0, 1.3, 0.0), vec3(0.85, 0.2, 0.45), rgb(0.92, 0.95, 1.0), 0.1, 0.0); // frosted mantle
+            mb.bx(vec3(0.6, 1.35, 0.3), vec3(0.12, 1.8, 0.05), rgb(0.80, 0.92, 1.0));
+            mb.cube(vec3(0.6, 1.35, 0.3), vec3(0.06, 1.7, 0.06), rgb(0.6, 0.9, 1.0), 0.0, 0.6);
+            mb.bx(vec3(0.6, 0.42, 0.3), vec3(0.4, 0.08, 0.1), rgb(0.5, 0.5, 0.55));
+            eyes(mb, vec3(0.0, 1.98, 0.28), 0.08, rgb(0.5, 0.9, 1.0));
+            Some((vec3(0.6, 1.4, 0.8), vec3(0.5, 0.85, 1.0)))
+        }
+        Look::Queen => {
+            let k = if big { 1.5 } else { 1.1 };
+            let robe = rgb(0.70, 0.82, 0.95);
+            mb.prism(vec3(0.0, 0.0, 0.0), 0.7 * k, 0.28 * k, 1.5 * k, 8, robe, 0.0);
+            mb.cube(vec3(0.0, 1.65 * k, 0.0), vec3(0.55, 0.45, 0.35) * k, shade(robe, 1.1), 0.02, 0.0);
+            mb.cube(vec3(0.0, 2.05 * k, 0.03), vec3(0.3, 0.32, 0.3) * k, rgb(0.86, 0.92, 1.0), 0.02, 0.0);
+            for i in 0..7 {
+                let a = (i as f32 - 3.0) * 0.4;
+                mb.prism(vec3(a.sin() * 0.2 * k, 2.2 * k, a.cos() * 0.15 * k - 0.05), 0.05 * k, 0.0, (0.3 + (3 - (i as i32 - 3).abs()) as f32 * 0.1) * k, 4, rgb(0.6, 0.9, 1.0), 0.9);
+            }
+            // collar of ice shards
+            for i in 0..6 {
+                let a = i as f32 / 6.0 * std::f32::consts::PI;
+                mb.prism(vec3(a.cos() * 0.45 * k, 1.75 * k, -0.1), 0.06 * k, 0.0, 0.45 * k, 4, rgb(0.8, 0.95, 1.0), 0.3);
+            }
+            mb.bx(vec3(0.55 * k, 1.3 * k, 0.25), vec3(0.06, 1.8 * k, 0.06), rgb(0.85, 0.9, 1.0));
+            mb.cube(vec3(0.55 * k, 2.25 * k, 0.25), Vec3::splat(0.2 * k), rgb(0.5, 0.85, 1.0), 0.0, 1.0);
+            eyes(mb, vec3(0.0, 2.08 * k, 0.19 * k), 0.07 * k, rgb(0.7, 0.95, 1.0));
+            Some((vec3(0.55 * k, 2.25 * k, 0.8), vec3(0.5, 0.85, 1.0)))
+        }
+        Look::Imp => {
+            let skin = rgb(0.78, 0.26, 0.14);
+            humanoid(mb, o, 0.75, rgb(0.30, 0.12, 0.10), skin, 0.6);
+            mb.cube(vec3(0.0, 0.85, 0.18), vec3(0.28, 0.28, 0.1), rgb(1.0, 0.6, 0.15), 0.0, 1.0);
+            for x in [-0.1f32, 0.1] {
+                mb.prism(vec3(x, 1.38, 0.35), 0.05, 0.0, 0.22, 4, rgb(0.15, 0.1, 0.1), 0.0);
+            }
+            for x in [-0.42f32, 0.42] {
+                mb.tri(vec3(x * 0.5, 1.0, -0.1), vec3(x * 2.0, 1.5, -0.25), vec3(x * 1.8, 0.7, -0.2), rgb(0.45, 0.15, 0.12), 0.0);
+                mb.tri(vec3(x * 0.5, 1.0, -0.1), vec3(x * 1.8, 0.7, -0.2), vec3(x * 2.0, 1.5, -0.25), rgb(0.45, 0.15, 0.12), 0.0);
+            }
+            eyes(mb, vec3(0.0, 1.25, 0.42), 0.06, rgb(1.0, 0.9, 0.3));
+            Some((vec3(0.0, 1.0, 0.8), vec3(1.0, 0.5, 0.15)))
+        }
+        Look::Crawler => {
+            let plate = rgb(0.34, 0.27, 0.26);
+            let hot = rgb(1.0, 0.5, 0.12);
+            for i in 0..4 {
+                let z = 0.6 - i as f32 * 0.42;
+                let w = 0.9 - i as f32 * 0.12;
+                mb.cube(vec3(0.0, 0.45, z), vec3(w, 0.42, 0.4), plate, 0.06, 0.0);
+                mb.bx(vec3(0.0, 0.67, z - 0.2), vec3(w * 0.9, 0.04, 0.05), hot);
+                mb.cube(vec3(0.0, 0.67, z - 0.2), vec3(w * 0.8, 0.03, 0.04), hot, 0.0, 1.0);
+                for side in [-1.0f32, 1.0] {
+                    mb.bx(vec3(side * (w * 0.5 + 0.15), 0.2, z), vec3(0.3, 0.08, 0.08), plate);
+                    mb.bx(vec3(side * (w * 0.5 + 0.3), 0.1, z), vec3(0.06, 0.2, 0.06), plate);
+                }
+            }
+            mb.cube(vec3(0.0, 0.5, 0.95), vec3(0.6, 0.36, 0.36), plate, 0.04, 0.0);
+            for x in [-0.22f32, 0.22] {
+                mb.bx(vec3(x, 0.4, 1.25), vec3(0.08, 0.08, 0.35), shade(plate, 1.5));
+            }
+            eyes(mb, vec3(0.0, 0.6, 1.14), 0.12, rgb(1.0, 0.7, 0.2));
+            Some((vec3(0.0, 1.0, 1.4), vec3(1.0, 0.45, 0.12)))
+        }
+        Look::Colossus => {
+            let slag = rgb(0.18, 0.15, 0.16);
+            let k = if big { 1.9 } else { 1.6 };
+            humanoid(mb, o, k, slag, shade(slag, 1.2), 0.25);
+            for (x, y) in [(-0.55f32, 1.2f32), (0.55, 1.2), (0.0, 1.0), (-0.15, 0.5), (0.15, 0.5)] {
+                mb.cube(vec3(x * k * 0.6, y * k, 0.17 * k), vec3(0.18, 0.06, 0.03) * k, rgb(1.0, 0.55, 0.12), 0.0, 1.0);
+            }
+            mb.cube(vec3(-0.75 * k * 0.6, 1.5 * k, 0.1), vec3(0.4, 0.4, 0.4) * k, slag, 0.1, 0.0);
+            mb.cube(vec3(0.75 * k * 0.6, 1.5 * k, 0.1), vec3(0.4, 0.4, 0.4) * k, slag, 0.1, 0.0);
+            mb.cube(vec3(0.0, 1.2 * k, 0.18 * k), vec3(0.2, 0.2, 0.05) * k, rgb(1.0, 0.75, 0.25), 0.0, 1.0);
+            eyes(mb, vec3(0.0, 1.64 * k, 0.17 * k), 0.06 * k, rgb(1.0, 0.8, 0.3));
+            Some((vec3(0.0, 1.2 * k, 1.2), vec3(1.0, 0.5, 0.15)))
+        }
+        Look::Serpent => {
+            let k = if big { 1.9 } else { 1.0 };
+            let scale_c = if big { rgb(0.30, 0.55, 0.30) } else { rgb(0.42, 0.62, 0.25) };
+            let belly = rgb(0.90, 0.82, 0.50);
+            // coils on the floor
+            for i in 0..3 {
+                let r = (0.75 - i as f32 * 0.18) * k;
+                mb.prism(vec3(0.0, i as f32 * 0.22 * k, -0.2), r, r * 0.92, 0.22 * k, 9, if i % 2 == 0 { scale_c } else { shade(scale_c, 0.8) }, 0.0);
+            }
+            // rising neck, curving toward the viewer
+            let mut p = vec3(0.0, 0.66 * k, -0.1);
+            for i in 0..6 {
+                let t = i as f32 / 5.0;
+                let np = vec3(0.0, (0.66 + t * 1.0) * k, (-0.1 + t * t * 0.6) * k);
+                let r = (0.24 - t * 0.05) * k;
+                mb.cube((p + np) * 0.5, vec3(r * 2.0, (np.y - p.y).abs() + 0.12 * k, r * 1.8), scale_c, 0.03, 0.0);
+                mb.bx((p + np) * 0.5 + vec3(0.0, 0.0, r * 0.9), vec3(r * 1.2, (np.y - p.y).abs() + 0.1 * k, 0.04), belly);
+                p = np;
+            }
+            // hood and head
+            mb.cube(p + vec3(0.0, 0.0, -0.05), vec3(0.7, 0.55, 0.12) * k, shade(scale_c, 0.85), 0.03, 0.0);
+            mb.cube(p + vec3(0.0, 0.15 * k, 0.2 * k), vec3(0.34, 0.22, 0.42) * k, scale_c, 0.03, 0.0);
+            mb.bx(p + vec3(0.0, 0.05 * k, 0.42 * k), vec3(0.04, 0.03, 0.18) * k, rgb(0.85, 0.15, 0.2));
+            let eye = if big { rgb(0.4, 1.0, 0.5) } else { rgb(1.0, 0.85, 0.2) };
+            eyes(mb, p + vec3(0.0, 0.22 * k, 0.38 * k), 0.1 * k, eye);
+            if big {
+                for i in 0..5 {
+                    mb.prism(p + vec3((i as f32 - 2.0) * 0.12 * k, 0.28 * k, 0.1 * k), 0.04 * k, 0.0, 0.18 * k, 4, rgb(0.95, 0.78, 0.3), 0.3);
+                }
+            }
+            Some((p + vec3(0.0, 0.2, 0.9), if big { vec3(0.4, 1.0, 0.5) } else { vec3(1.0, 0.8, 0.3) }))
+        }
+        Look::Jade => {
+            let jade = rgb(0.35, 0.68, 0.48);
+            humanoid(mb, o, 1.25, jade, shade(jade, 1.15), 0.0);
+            mb.cube(vec3(0.0, 2.08, 0.04), vec3(0.42, 0.18, 0.42), rgb(0.95, 0.78, 0.3), 0.02, 0.0);
+            mb.prism(vec3(0.0, 2.17, 0.04), 0.15, 0.0, 0.3, 4, rgb(0.95, 0.78, 0.3), 0.2);
+            mb.prism(vec3(-0.6, 1.0, 0.35), 0.42, 0.42, 0.08, 8, shade(jade, 0.8), 0.0);
+            mb.bx(vec3(0.62, 1.3, 0.35), vec3(0.06, 2.2, 0.06), rgb(0.45, 0.32, 0.18));
+            mb.prism(vec3(0.62, 2.4, 0.35), 0.08, 0.0, 0.35, 4, rgb(0.4, 0.75, 0.55), 0.2);
+            mb.cube(vec3(0.0, 1.35, 0.21), vec3(0.2, 0.2, 0.03), rgb(0.5, 1.0, 0.6), 0.0, 0.9);
+            eyes(mb, vec3(0.0, 2.0, 0.2), 0.08, rgb(0.5, 1.0, 0.6));
+            Some((vec3(0.0, 1.5, 0.9), vec3(0.45, 1.0, 0.55)))
         }
         Look::Knight => {
             let steel = rgb(0.25, 0.24, 0.30);
@@ -1060,7 +1348,7 @@ fn home_room(mb: &mut MeshBuilder, hv: &crate::game::HomeView, mirror: bool) -> 
 pub fn build(scene: &Scene) -> SceneMesh {
     let mut mb = MeshBuilder::new(scene.seed);
     let mut actor = MeshBuilder::new(scene.seed ^ 0xA5A5);
-    let biome = scene.biome.min(2);
+    let biome = scene.biome.min(5);
     let p = palette(biome);
     let mut lights: Vec<Light> = vec![];
     let mut ambient = p.ambient;
@@ -1424,7 +1712,12 @@ pub fn build(scene: &Scene) -> SceneMesh {
         SceneKind::Enemy => {
             if let Some(l) = scene.look {
                 // foes stand close, filling the view; small beasts are scaled up
-                actor_scale = if l == Look::Beast { 1.7 } else { 1.0 };
+                actor_scale = match l {
+                    Look::Beast => 1.7,
+                    Look::Crawler => 1.3,
+                    Look::Imp => 1.2,
+                    _ => 1.0,
+                };
                 actor_pos = vec3(0.0, 0.0, if scene.count > 0 { -1.2 } else { 0.0 });
                 if let Some((lp, lc)) = figure(&mut actor, l, scene.count > 0) {
                     lights.truncate(3);
@@ -1432,6 +1725,56 @@ pub fn build(scene: &Scene) -> SceneMesh {
                 }
             } else {
                 actor_pos = vec3(0.0, 0.0, -4.5);
+            }
+        }
+        SceneKind::IceTomb => {
+            // a figure frozen in a translucent block, lilies at its feet
+            let at = vec3(-1.4, 0.0, -5.5);
+            let hv = crate::state::Appearance::from_seed(scene.seed, scene.seed % 2 == 0);
+            person(&mut mb, at + vec3(0.0, 0.05, 0.0), &hv, scene.seed % 2 == 0, 30, false);
+            mb.cube(at + vec3(0.0, 1.0, 0.0), vec3(1.2, 2.1, 1.0), rgb(0.70, 0.88, 1.0), 0.08, 0.25);
+            for i in 0..scene.count {
+                let o = vec3(0.6 + i as f32 * 0.35, 0.0, 0.5 - (i % 2) as f32 * 0.3);
+                mb.bx(at + o + vec3(0.0, 0.15, 0.0), vec3(0.04, 0.3, 0.04), rgb(0.3, 0.6, 0.4));
+                mb.prism(at + o + vec3(0.0, 0.3, 0.0), 0.12, 0.02, 0.12, 5, rgb(0.85, 0.95, 1.0), 0.6);
+            }
+        }
+        SceneKind::LavaFlow => {
+            mb.quad([centre + vec3(-2.6, 0.05, 1.4), centre + vec3(2.6, 0.05, 1.4), centre + vec3(2.6, 0.05, -1.4), centre + vec3(-2.6, 0.05, -1.4)], rgb(1.0, 0.45, 0.1), 1.0);
+            for _ in 0..7 {
+                let x = (mb.rng.f32() - 0.5) * 4.6;
+                let z = (mb.rng.f32() - 0.5) * 2.4;
+                let s = 0.4 + mb.rng.f32() * 0.5;
+                mb.cube(centre + vec3(x, 0.07, z), vec3(s, 0.08, s), rgb(0.12, 0.09, 0.09), 0.1, 0.0);
+            }
+            for i in 0..scene.count {
+                let x = -1.5 + i as f32 * 1.0;
+                mb.prism(centre + vec3(x, 0.05, (i % 2) as f32 * 0.6 - 0.3), 0.18, 0.0, 0.9, 4, rgb(0.14, 0.10, 0.20), 0.15);
+            }
+            lights.truncate(3);
+            lights.push(Light::new(centre + vec3(0.0, 1.0, 0.0), 6.0, vec3(1.0, 0.45, 0.12), 1.6, 0.6));
+        }
+        SceneKind::TrapHall => {
+            // carved floor plates leading to altars with idols
+            for zi in 0..5 {
+                for xi in 0..3 {
+                    let c = if (xi + zi) % 2 == 0 { p.trim } else { shade(p.floor, 1.2) };
+                    mb.cube(vec3(-1.1 + xi as f32 * 1.1, 0.03, -1.5 - zi as f32 * 1.1), vec3(1.0, 0.08, 1.0), c, 0.02, 0.0);
+                }
+            }
+            for k in 0..2 {
+                let x = -1.2 + k as f32 * 2.4;
+                mb.cube(vec3(x, 0.5, -8.5), vec3(1.0, 1.0, 1.0), p.wall, 0.03, 0.0);
+                if (k as u32) < scene.count {
+                    mb.cube(vec3(x, 1.25, -8.5), vec3(0.35, 0.5, 0.3), rgb(0.35, 0.75, 0.45), 0.02, 0.2);
+                    mb.cube(vec3(x, 1.4, -8.33), vec3(0.06, 0.06, 0.02), rgb(1.0, 0.85, 0.3), 0.0, 0.9);
+                }
+            }
+            for i in 0..8 {
+                let z = -1.5 - i as f32 * 0.9;
+                for side in [-1.0f32, 1.0] {
+                    mb.bx(vec3(side * (W - 0.02), 0.5, z), vec3(0.05, 0.08, 0.08), rgb(0.08, 0.06, 0.05));
+                }
             }
         }
         SceneKind::Hall => {}
@@ -1475,6 +1818,7 @@ pub fn build(scene: &Scene) -> SceneMesh {
 pub struct Renderer {
     material: Material,
     target: Option<RenderTarget>,
+    retired: Option<RenderTarget>,
     target_size: (u32, u32),
     built_for: u64,
     mesh: Option<SceneMesh>,
@@ -1493,7 +1837,7 @@ impl Renderer {
             },
         )
         .expect("shader");
-        Renderer { material, target: None, target_size: (0, 0), built_for: u64::MAX, mesh: None, time: 0.0 }
+        Renderer { material, target: None, retired: None, target_size: (0, 0), built_for: u64::MAX, mesh: None, time: 0.0 }
     }
 
     /// Draw the scene into `view` (screen pixels). `pixel` is the size of one art pixel.
@@ -1511,7 +1855,8 @@ impl Renderer {
         if self.target.is_none() || self.target_size != (w, h) {
             let t = render_target_ex(w, h, RenderTargetParams { sample_count: 1, depth: true });
             t.texture.set_filter(FilterMode::Nearest);
-            self.target = Some(t);
+            // keep the old target alive a little longer: draws queued this frame may still use it
+            self.retired = self.target.replace(t);
             self.target_size = (w, h);
         }
         let target = self.target.clone().unwrap();

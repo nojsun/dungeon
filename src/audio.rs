@@ -35,6 +35,9 @@ pub enum Mood {
     Grotto,
     Vault,
     Combat,
+    Frost,
+    Forge,
+    Temple,
 }
 
 /// 0 = music and effects, 1 = effects only, 2 = muted.
@@ -126,6 +129,9 @@ fn mood_def(m: Mood) -> MoodDef {
         Mood::Crypt => MoodDef { root: 82.4, scale: PHRYG, beat: 1.0, density: 0.45, wave: Wave::Bell, octave: 2, note_len: 3.0, drone: Wave::Saw, drone_vol: 0.10, drone_cut: 0.02, kick: false },
         Mood::Grotto => MoodDef { root: 174.6, scale: LYDIAN, beat: 0.55, density: 0.5, wave: Wave::Sine, octave: 2, note_len: 1.8, drone: Wave::Tri, drone_vol: 0.09, drone_cut: 0.06, kick: false },
         Mood::Vault => MoodDef { root: 65.4, scale: AEOL, beat: 1.3, density: 0.4, wave: Wave::Sine, octave: 2, note_len: 3.2, drone: Wave::Sine, drone_vol: 0.12, drone_cut: 0.08, kick: false },
+        Mood::Frost => MoodDef { root: 220.0, scale: LYDIAN, beat: 0.9, density: 0.4, wave: Wave::Bell, octave: 2, note_len: 3.4, drone: Wave::Sine, drone_vol: 0.08, drone_cut: 0.10, kick: false },
+        Mood::Forge => MoodDef { root: 55.0, scale: PHRYG, beat: 0.6, density: 0.5, wave: Wave::Pluck, octave: 1, note_len: 1.2, drone: Wave::Saw, drone_vol: 0.12, drone_cut: 0.02, kick: true },
+        Mood::Temple => MoodDef { root: 130.8, scale: DORIAN, beat: 0.45, density: 0.55, wave: Wave::Pluck, octave: 1, note_len: 1.4, drone: Wave::Tri, drone_vol: 0.09, drone_cut: 0.05, kick: false },
         Mood::Combat => MoodDef { root: 110.0, scale: HARM, beat: 0.24, density: 0.8, wave: Wave::Square, octave: 0, note_len: 0.35, drone: Wave::Saw, drone_vol: 0.08, drone_cut: 0.03, kick: true },
     }
 }
@@ -570,7 +576,7 @@ mod tests {
         s.mode = 0;
         let all = [Sfx::Tap, Sfx::Page, Sfx::Hit, Sfx::Hurt, Sfx::Block, Sfx::Whoosh, Sfx::Coin, Sfx::Eat, Sfx::Pickup, Sfx::Door, Sfx::Steps, Sfx::Spore, Sfx::Anvil, Sfx::Victory, Sfx::Death, Sfx::Bell];
         let mut buf = vec![0.0; 1024];
-        for (k, m) in [Mood::Title, Mood::Village, Mood::Crypt, Mood::Grotto, Mood::Vault, Mood::Combat].iter().enumerate() {
+        for (k, m) in [Mood::Title, Mood::Village, Mood::Crypt, Mood::Grotto, Mood::Vault, Mood::Combat, Mood::Frost, Mood::Forge, Mood::Temple].iter().enumerate() {
             s.music.next = *m;
             for sfx in all {
                 s.play(sfx);
@@ -598,7 +604,7 @@ mod preview {
         s.mode = 0;
         let mut out = Vec::new();
         let mut buf = vec![0.0; 1024];
-        for m in [Mood::Title, Mood::Village, Mood::Crypt, Mood::Grotto, Mood::Vault, Mood::Combat] {
+        for m in [Mood::Title, Mood::Village, Mood::Crypt, Mood::Grotto, Mood::Vault, Mood::Combat, Mood::Frost, Mood::Forge, Mood::Temple] {
             s.music.next = m;
             for _ in 0..(sr as usize * 16 / 1024) {
                 s.fill(&mut buf);

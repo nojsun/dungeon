@@ -41,6 +41,12 @@ ancestors.
 | 1-4 | Ashen Crypts | brick vaults, pillars, torches | - | Crypt Warden |
 | 5-8 | Glowcap Grotto | caves, stalactites, glowing fungi | spore mask | Spore Matriarch |
 | 9-12 | Drowned Vault | flooded arches, darkness | torch | Drowned King |
+| 13-16 | Rimefrost Halls | ice-block halls, icicles, crystal light | fur cloak (cold burns food) | Hoarfrost Queen |
+| 17-20 | Molten Forge | black rock, lava channels and falls | cinder boots (floor burns) | Slag Colossus |
+| 21+ | Sunken Temple | stepped pillars, vines, braziers | probing pole (dart traps) | Coiled God |
+
+Each deeper realm has its own regrowing resource room (frost lilies by a frozen delver,
+obsidian on a lava river, jade idols in a trapped hall) and its own music.
 
 Beating a guardian opens the next realm for the whole family; later heirs can take the family
 route straight there.

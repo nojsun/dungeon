@@ -42,6 +42,16 @@ pub enum ItemId {
     Lockpick,
     // potions
     Draught,
+    // deeper realms (appended so icon indices stay stable)
+    FurCloak,
+    CinderBoots,
+    ProbingPole,
+    FrostLily,
+    Obsidian,
+    JadeIdol,
+    RimeHeart,
+    SlagCore,
+    SerpentEye,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -106,6 +116,15 @@ pub fn item(id: ItemId) -> ItemDef {
         SporeMask => d(L("Spore Mask", "Máscara de Esporas"), Tool, 9, L("Waxed linen and charcoal. Keeps the Grotto out of your lungs.", "Lino encerado y carbón. Mantiene la Gruta fuera de tus pulmones.")),
         Rope => d(L("Rope", "Cuerda"), Tool, 3, L("Thirty feet of hemp. Opens shafts and sheer drops.", "Diez metros de cáñamo. Abre pozos y caídas a pique.")),
         Lockpick => d(L("Lockpick", "Ganzúa"), Tool, 2, L("Bent wire. Might snap in a stubborn lock.", "Alambre doblado. Puede romperse en una cerradura terca.")),
+        FurCloak => d(L("Wolf-fur Cloak", "Capa de Piel de Lobo"), Tool, 10, L("Heavy and warm. The Rimefrost cannot bite through it.", "Pesada y cálida. La escarcha no puede atravesarla.")),
+        CinderBoots => d(L("Cinder Boots", "Botas de Ceniza"), Tool, 12, L("Iron-shod soles packed with ash clay. Walk where the floor glows.", "Suelas herradas rellenas de arcilla de ceniza. Camina donde el suelo arde.")),
+        ProbingPole => d(L("Probing Pole", "Pértiga de Tanteo"), Tool, 3, L("Ten feet of ash wood. Tap the floor before you trust it.", "Tres metros de fresno. Tantea el suelo antes de fiarte de él.")),
+        FrostLily => ItemDef { food: 2, heal: 3, ..d(L("Frost Lily", "Lirio de Escarcha"), Herb, 16, L("Blooms only in ice. Healers pay well; it soothes as you chew.", "Solo florece en el hielo. Los curanderos pagan bien; alivia al masticarlo.")) },
+        Obsidian => d(L("Obsidian Shard", "Esquirla de Obsidiana"), Gem, 30, L("Black glass from the fire below, sharp enough to shave with.", "Vidrio negro del fuego de abajo, tan afilado que corta el pelo.")),
+        JadeIdol => d(L("Jade Idol", "Ídolo de Jade"), Relic, 55, L("A coiled serpent carved in green stone. Its tongue is gold.", "Una serpiente enroscada tallada en piedra verde. Su lengua es de oro.")),
+        RimeHeart => d(L("Rime Heart", "Corazón de Escarcha"), Relic, 260, L("A heart of blue ice that never melts, even in a forge.", "Un corazón de hielo azul que nunca se derrite, ni en una forja.")),
+        SlagCore => d(L("Slag Core", "Núcleo de Escoria"), Relic, 300, L("Still molten inside its black crust. It ticks as it cools.", "Aún fundido bajo su costra negra. Chasquea al enfriarse.")),
+        SerpentEye => d(L("Serpent's Eye", "Ojo de la Serpiente"), Relic, 360, L("An emerald the size of a fist. It follows you when you move.", "Una esmeralda del tamaño de un puño. Te sigue cuando te mueves.")),
         Draught => ItemDef { heal: 9, ..d(L("Healing Draught", "Tónico Curativo"), Potion, 6, L("Bitter red tonic. Also burns out spore rot.", "Tónico rojo y amargo. También quema la podredumbre de esporas.")) },
     }
 }
@@ -156,6 +175,9 @@ pub const MARKET_STOCK: &[(ItemId, u32)] = &[
     (ItemId::Lockpick, 5),
     (ItemId::SporeMask, 18),
     (ItemId::Draught, 12),
+    (ItemId::FurCloak, 22),
+    (ItemId::CinderBoots, 26),
+    (ItemId::ProbingPole, 6),
     (ItemId::IronSword, 35),
     (ItemId::WarAxe, 75),
     (ItemId::LeatherJerkin, 20),
@@ -247,6 +269,15 @@ pub enum EnemyKind {
     Oarsman,
     DrownedKing,
     Hollowed,
+    RimeWolf,
+    FrostThane,
+    HoarfrostQueen,
+    CinderImp,
+    MagmaCrawler,
+    SlagColossus,
+    TempleAsp,
+    JadeGuardian,
+    CoiledGod,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -260,6 +291,14 @@ pub enum Look {
     Drowned,
     King,
     Knight,
+    Wolf,
+    Thane,
+    Queen,
+    Imp,
+    Crawler,
+    Colossus,
+    Serpent,
+    Jade,
 }
 
 pub struct EnemyDef {
@@ -352,6 +391,15 @@ pub fn enemy(k: EnemyKind) -> EnemyDef {
         Matriarch => EnemyDef { name: L("Mycelial Matriarch", "Matriarca del Micelio"), hp: 36, attacks: &MATRIARCH, look: Look::Mushroom, loot: &[MatriarchHeart], gold: (25, 50), intro: L("The cavern wall breathes. It is not a wall. It is her.", "El muro de la caverna respira. No es un muro. Es ella."), boss: true },
         Oarsman => EnemyDef { name: L("Drowned Oarsman", "Remero Ahogado"), hp: 15, attacks: &OARSMAN, look: Look::Drowned, loot: &[DrownedPearl, SilverOre], gold: (5, 14), intro: L("A bloated figure rows a boat that is not there, straight toward you.", "Una figura hinchada rema en un bote que no existe, directo hacia ti."), boss: false },
         DrownedKing => EnemyDef { name: L("The Drowned King", "El Rey Ahogado"), hp: 40, attacks: &KING, look: Look::King, loot: &[DrownedCrown], gold: (40, 80), intro: L("On a throne of barnacled stone, the King lifts his crowned head.", "En un trono de piedra cubierta de percebes, el Rey alza su cabeza coronada."), boss: true },
+        RimeWolf => EnemyDef { name: L("Rime Wolf", "Lobo de Escarcha"), hp: 15, attacks: &WOLF, look: Look::Wolf, loot: &[DriedMeat, FurCloak], gold: (0, 6), intro: L("Frost crackles. A white wolf pads out of the blizzard haze, breath steaming.", "La escarcha cruje. Un lobo blanco sale de la bruma helada, con el aliento humeante."), boss: false },
+        FrostThane => EnemyDef { name: L("Frozen Thane", "Señor Helado"), hp: 19, attacks: &THANE, look: Look::Thane, loot: &[FrostLily, ChainShirt, Locket], gold: (6, 16), intro: L("A lord in frozen mail breaks free of the wall of ice that held him.", "Un señor con malla congelada se libera del muro de hielo que lo retenía."), boss: false },
+        HoarfrostQueen => EnemyDef { name: L("The Hoarfrost Queen", "La Reina de la Escarcha"), hp: 44, attacks: &QUEEN, look: Look::Queen, loot: &[RimeHeart], gold: (45, 90), intro: L("The throne room is one great icicle. She rises from it, crowned in frost.", "La sala del trono es un gran carámbano. Ella se alza de él, coronada de escarcha."), boss: true },
+        CinderImp => EnemyDef { name: L("Cinder Imp", "Diablillo de Ceniza"), hp: 13, attacks: &IMP, look: Look::Imp, loot: &[Obsidian, EmberFig], gold: (4, 14), intro: L("Something small and burning cackles from a crack in the glowing rock.", "Algo pequeño y ardiente se ríe desde una grieta de la roca incandescente."), boss: false },
+        MagmaCrawler => EnemyDef { name: L("Magma Crawler", "Reptador de Magma"), hp: 20, attacks: &CRAWLER, look: Look::Crawler, loot: &[Obsidian, SilverOre], gold: (2, 10), intro: L("A plated thing hauls itself out of the lava, its back cooling to black.", "Una cosa acorazada sale de la lava, con el lomo enfriándose a negro."), boss: false },
+        SlagColossus => EnemyDef { name: L("The Slag Colossus", "El Coloso de Escoria"), hp: 48, attacks: &COLOSSUS, look: Look::Colossus, loot: &[SlagCore], gold: (50, 100), intro: L("The forge-pit stirs. A giant of black slag stands, lava running from its joints.", "El pozo de la forja se agita. Un gigante de escoria negra se alza, con lava en las juntas."), boss: true },
+        TempleAsp => EnemyDef { name: L("Temple Asp", "Áspid del Templo"), hp: 14, attacks: &ASP, look: Look::Serpent, loot: &[Draught, Garnet], gold: (3, 12), intro: L("Scales slide over carved stone. A serpent as long as a cart rears up.", "Escamas resbalan sobre la piedra tallada. Una serpiente larga como un carro se alza."), boss: false },
+        JadeGuardian => EnemyDef { name: L("Jade Guardian", "Guardián de Jade"), hp: 22, attacks: &JADE, look: Look::Jade, loot: &[JadeIdol, GildedIdol], gold: (8, 18), intro: L("A green stone warrior steps down from its plinth, spear lowering.", "Un guerrero de piedra verde baja de su pedestal y baja la lanza."), boss: false },
+        CoiledGod => EnemyDef { name: L("The Coiled God", "El Dios Enroscado"), hp: 52, attacks: &GOD, look: Look::Serpent, loot: &[SerpentEye], gold: (60, 120), intro: L("The idol was never an idol. Its coils unwind around the whole sanctum.", "El ídolo nunca fue un ídolo. Sus anillos se desenroscan alrededor de todo el santuario."), boss: true },
         Hollowed => EnemyDef { name: L("Hollowed", "Vaciado"), hp: 18, attacks: &HOLLOWED, look: Look::Knight, loot: &[], gold: (0, 0), intro: L("", ""), boss: false },
     }
 }
@@ -365,7 +413,7 @@ pub struct Biome {
     pub boss: EnemyKind,
 }
 
-pub const BIOMES: [Biome; 3] = [
+pub const BIOMES: [Biome; 6] = [
     Biome {
         name: L("the Ashen Crypts", "las Criptas de Ceniza"),
         blurb: L("Torchlit halls of grey stone, where the old dead keep their watch.", "Salas de piedra gris a la luz de antorchas, donde los viejos muertos montan guardia."),
@@ -384,7 +432,37 @@ pub const BIOMES: [Biome; 3] = [
         enemies: &[EnemyKind::Oarsman, EnemyKind::Wraith, EnemyKind::Sentry],
         boss: EnemyKind::DrownedKing,
     },
+    Biome {
+        name: L("the Rimefrost Halls", "las Salas de Escarcha"),
+        blurb: L("Halls buried in blue ice. The cold eats your strength. Bring a fur cloak.", "Salas enterradas en hielo azul. El frío devora tus fuerzas. Trae una capa de piel."),
+        enemies: &[EnemyKind::RimeWolf, EnemyKind::FrostThane, EnemyKind::Wraith],
+        boss: EnemyKind::HoarfrostQueen,
+    },
+    Biome {
+        name: L("the Molten Forge", "la Forja Fundida"),
+        blurb: L("Rivers of lava under a black glass sky. The floor burns. Bring cinder boots.", "Ríos de lava bajo un cielo de vidrio negro. El suelo quema. Trae botas de ceniza."),
+        enemies: &[EnemyKind::CinderImp, EnemyKind::MagmaCrawler, EnemyKind::Sentry],
+        boss: EnemyKind::SlagColossus,
+    },
+    Biome {
+        name: L("the Sunken Temple", "el Templo Hundido"),
+        blurb: L("A jungle temple swallowed by the earth, full of old traps. Bring a probing pole.", "Un templo de la selva tragado por la tierra, lleno de trampas antiguas. Trae una pértiga."),
+        enemies: &[EnemyKind::TempleAsp, EnemyKind::JadeGuardian, EnemyKind::Oarsman],
+        boss: EnemyKind::CoiledGod,
+    },
 ];
+
+/// The item that makes a realm safe, if it needs one.
+pub fn realm_need(b: usize) -> Option<ItemId> {
+    match b {
+        1 => Some(ItemId::SporeMask),
+        2 => Some(ItemId::Torch),
+        3 => Some(ItemId::FurCloak),
+        4 => Some(ItemId::CinderBoots),
+        5 => Some(ItemId::ProbingPole),
+        _ => None,
+    }
+}
 
 pub const ROOMS_PER_BIOME: u32 = 4;
 
@@ -537,3 +615,60 @@ pub const FAMILY: [&str; 16] = [
     "Nowak", "Wójcik", "Kowalczyk", "Mazur", "Krawczyk", "Zając", "Sikora", "Baran",
 ];
 pub const VILLAGE: &str = "Glutbach";
+static WOLF: [Attack; 4] = [
+    a(L("Pounce", "Salto"), Heavy, 6, L("It sinks back on its haunches, every muscle bunched to spring.", "Se agacha sobre las patas traseras, con cada músculo tenso para saltar.")),
+    a(L("Snap", "Mordisco"), Swift, 4, L("Its lips peel back. The jaws are already closing.", "Retrae los labios. Las fauces ya se cierran.")),
+    a(L("Circle", "Rodeo"), Feint, 3, L("It paces sideways around you, eyes never leaving yours.", "Te rodea de lado, sin apartar los ojos de los tuyos.")),
+    a(L("Drag Down", "Derribo"), Grab, 5, L("It drops low and lunges for your ankle.", "Se agacha y se lanza a por tu tobillo.")),
+];
+static THANE: [Attack; 4] = [
+    a(L("Glacier Cleave", "Tajo Glaciar"), Heavy, 7, L("Ice cracks off his greatsword as he heaves it overhead.", "El hielo se desprende de su mandoble al alzarlo sobre la cabeza.")),
+    a(L("Frost Oath", "Juramento Helado"), Hex, 5, L("He mutters an oath. Rime spreads across your armour.", "Murmura un juramento. La escarcha se extiende por tu armadura.")),
+    a(L("Pommel Strike", "Golpe de Pomo"), Swift, 4, L("He reverses his grip, pommel aimed at your teeth.", "Invierte el agarre, con el pomo apuntando a tus dientes.")),
+    a(L("Frozen Grasp", "Agarre Helado"), Grab, 5, L("A gauntlet white with frost reaches for your collar.", "Un guantelete blanco de escarcha busca tu cuello.")),
+];
+static QUEEN: [Attack; 5] = [
+    a(L("Avalanche", "Avalancha"), Heavy, 8, L("She raises her sceptre. The ceiling groans under its ice.", "Alza su cetro. El techo gime bajo su hielo.")),
+    a(L("Shard Volley", "Lluvia de Esquirlas"), Swift, 5, L("A dozen icicles turn their points toward you.", "Una docena de carámbanos giran sus puntas hacia ti.")),
+    a(L("Winter's Kiss", "Beso del Invierno"), Hex, 6, L("She leans close and breathes. Your fingers go numb.", "Se inclina y respira. Tus dedos se entumecen.")),
+    a(L("Mirror Ice", "Hielo Espejo"), Feint, 5, L("Three of her stand in the ice walls. Only one is moving.", "Hay tres de ella en los muros de hielo. Solo una se mueve.")),
+    a(L("Entomb", "Sepultar"), Grab, 7, L("Ice creeps up from the floor toward your knees.", "El hielo trepa desde el suelo hacia tus rodillas.")),
+];
+static IMP: [Attack; 4] = [
+    a(L("Fire Spit", "Escupitajo de Fuego"), Swift, 4, L("Its cheeks puff out, glowing orange through the skin.", "Sus mejillas se hinchan, brillando naranja bajo la piel.")),
+    a(L("Ember Hex", "Maleficio de Brasas"), Hex, 4, L("It scratches a burning sigil in the air and giggles.", "Traza un sello ardiente en el aire y suelta una risita.")),
+    a(L("Trick Hop", "Salto Tramposo"), Feint, 3, L("It bounces from rock to rock, never where you look.", "Salta de roca en roca, nunca donde miras.")),
+    a(L("Cling", "Aferrarse"), Grab, 4, L("It leaps for your face, tiny claws spread wide.", "Salta a tu cara, con las garritas abiertas.")),
+];
+static CRAWLER: [Attack; 4] = [
+    a(L("Slag Ram", "Embestida de Escoria"), Heavy, 7, L("Its plates lock together and it lowers its head to charge.", "Sus placas se cierran y baja la cabeza para embestir.")),
+    a(L("Lava Spray", "Rocío de Lava"), Hex, 5, L("The cracks along its back brighten white-hot.", "Las grietas de su lomo se vuelven blancas de calor.")),
+    a(L("Tail Whip", "Coletazo"), Swift, 4, L("Its tail curls up behind it like a scorpion's.", "Su cola se curva detrás como la de un escorpión.")),
+    a(L("Pincer", "Pinza"), Grab, 5, L("Two glowing mandibles open wide toward your waist.", "Dos mandíbulas incandescentes se abren hacia tu cintura.")),
+];
+static COLOSSUS: [Attack; 5] = [
+    a(L("Hammerfall", "Martillazo"), Heavy, 9, L("It lifts both fused fists high. Molten drops rain from them.", "Alza ambos puños fundidos. Gotas de lava llueven de ellos.")),
+    a(L("Slag Hurl", "Lanzamiento de Escoria"), Swift, 5, L("It scoops a glowing lump from its own chest and draws back.", "Saca un trozo incandescente de su propio pecho y echa el brazo atrás.")),
+    a(L("Forge Breath", "Aliento de Forja"), Hex, 6, L("Its jaw unhinges. The heat makes the air ripple.", "Desencaja la mandíbula. El calor hace temblar el aire.")),
+    a(L("Crucible Grip", "Agarre de Crisol"), Grab, 7, L("One enormous hand opens, palm glowing like a crucible.", "Una mano enorme se abre, con la palma brillante como un crisol.")),
+    a(L("Cooling Crust", "Costra Fría"), Feint, 5, L("It goes dark and still, crust hardening. Something stirs beneath.", "Se oscurece y se queda quieto, la costra endureciéndose. Algo se mueve debajo.")),
+];
+static ASP: [Attack; 4] = [
+    a(L("Strike", "Ataque"), Swift, 5, L("Its head draws back into an S, mouth opening white.", "Su cabeza se recoge en una S, con la boca abierta y blanca.")),
+    a(L("Venom Spit", "Escupir Veneno"), Hex, 4, L("Its hood flares. Its throat pulses.", "Despliega la capucha. Su garganta palpita.")),
+    a(L("Coil", "Enroscarse"), Grab, 5, L("Loops of its body slide around behind you.", "Anillos de su cuerpo se deslizan a tu espalda.")),
+    a(L("Sway", "Vaivén"), Feint, 3, L("It sways from side to side, slow and hypnotic.", "Se balancea de lado a lado, lento e hipnótico.")),
+];
+static JADE: [Attack; 4] = [
+    a(L("Spear Thrust", "Estocada de Lanza"), Swift, 5, L("The jade spear levels at your chest.", "La lanza de jade apunta a tu pecho.")),
+    a(L("Shield Crush", "Aplastar con Escudo"), Heavy, 7, L("It raises its round stone shield high over its head.", "Alza su escudo redondo de piedra sobre la cabeza.")),
+    a(L("Temple Ward", "Guarda del Templo"), Hex, 4, L("The glyphs on its chest begin to glow green.", "Los glifos de su pecho empiezan a brillar en verde.")),
+    a(L("Stone Lock", "Llave de Piedra"), Grab, 5, L("It drops the spear and reaches with both hands.", "Suelta la lanza y alarga ambas manos.")),
+];
+static GOD: [Attack; 5] = [
+    a(L("Temple Crush", "Aplastar el Templo"), Heavy, 9, L("The great head rises to the ceiling, ready to fall.", "La gran cabeza se eleva hasta el techo, lista para caer.")),
+    a(L("Fang Lunge", "Embestida de Colmillos"), Swift, 6, L("Fangs the length of swords flash out of the dark.", "Colmillos largos como espadas destellan en la oscuridad.")),
+    a(L("Hypnotic Gaze", "Mirada Hipnótica"), Hex, 6, L("Its emerald eye opens wide and fills your vision.", "Su ojo esmeralda se abre y llena tu vista.")),
+    a(L("Crushing Coils", "Anillos Aplastantes"), Grab, 8, L("The floor moves. It is all coils, closing in.", "El suelo se mueve. Todo son anillos que se cierran.")),
+    a(L("Shed Skin", "Mudar la Piel"), Feint, 5, L("It sheds its skin in a rush. Which one is it?", "Muda la piel de golpe. ¿Cuál de las dos es?")),
+];

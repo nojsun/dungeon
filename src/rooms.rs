@@ -7,7 +7,7 @@ use crate::state::*;
 use crate::{bi, tr};
 
 const AMBUSH: u8 = 0;
-const N_ROOMS: usize = 19;
+const N_ROOMS: usize = 22;
 
 impl Game {
     fn room(&mut self, kind: SceneKind, title: String, body: String, choices: Vec<Choice>) {
@@ -23,6 +23,9 @@ impl Game {
             SceneKind::Vein => self.world.res("silver_vein").stock,
             SceneKind::Pearls => self.world.res("pearl_bed").stock,
             SceneKind::Hive => self.world.res("hive").stock,
+            SceneKind::IceTomb => self.world.res("frost_lilies").stock,
+            SceneKind::LavaFlow => self.world.res("obsidian").stock,
+            SceneKind::TrapHall => self.world.res("temple_idols").stock,
             _ => 0,
         }
     }
@@ -48,6 +51,9 @@ impl Game {
             "glowcaps" => "the Glowcap patch",
             "silver_vein" => "the silver vein",
             "pearl_bed" => "the pearl bed",
+            "frost_lilies" => "the frost lilies",
+            "obsidian" => "the obsidian flow",
+            "temple_idols" => "the temple idols",
             _ => "the pale hive",
         };
         let rn_es = match id {
@@ -55,6 +61,9 @@ impl Game {
             "glowcaps" => "la parcela de hongos",
             "silver_vein" => "la veta de plata",
             "pearl_bed" => "el lecho de perlas",
+            "frost_lilies" => "los lirios de escarcha",
+            "obsidian" => "la colada de obsidiana",
+            "temple_idols" => "los ídolos del templo",
             _ => "la colmena pálida",
         };
         self.world.log(crate::i18n::both(format!("Gen {gen}: {name} stripped {rn_en}."), format!("Gen {gen}: {name} agotó {rn_es}.")));
@@ -84,7 +93,10 @@ impl Game {
         let table: &[ItemId] = match self.biome() {
             0 => &[Garnet, Locket, BoneDice, DriedMeat, Torch, StaleBread, SilverOre],
             1 => &[Glowcap, Honeycomb, Garnet, Locket, DriedMeat, Draught],
-            _ => &[DrownedPearl, SilverOre, GildedIdol, Torch, TravelRation, Locket],
+            2 => &[DrownedPearl, SilverOre, GildedIdol, Torch, TravelRation, Locket],
+            3 => &[FrostLily, SilverOre, Locket, TravelRation, FurCloak, Garnet],
+            4 => &[Obsidian, Garnet, EmberFig, SilverOre, TravelRation, Draught],
+            _ => &[JadeIdol, GildedIdol, Garnet, Draught, TravelRation, Honeycomb],
         };
         *self.rng.pick(table)
     }
@@ -157,19 +169,22 @@ impl Game {
         weights[3] = if b == 0 { 0.7 } else { 0.0 };
         weights[4] = if b == 0 { 1.0 } else { 0.0 };
         weights[5] = if b == 1 { 1.4 } else { 0.0 };
-        weights[6] = if b != 1 { 0.8 } else { 0.0 };
+        weights[6] = if b == 0 || b == 2 { 0.8 } else { 0.0 };
         weights[7] = if b == 2 { 1.1 } else { 0.0 };
         weights[8] = if b == 1 { 0.9 } else { 0.0 };
         weights[9] = 1.0;
         weights[10] = if b == 0 && !w.flag("prisoner_done") { 0.8 } else { 0.0 };
         weights[11] = if w.flag("stall_open") { 0.7 } else { 0.2 };
         weights[12] = 0.7;
-        weights[13] = if b == 2 { 1.1 } else { 0.6 };
+        weights[13] = if b == 2 { 1.1 } else if b == 4 { 0.0 } else { 0.6 };
         weights[14] = 0.7;
         weights[15] = if b != 1 { 0.6 } else { 0.0 };
-        weights[16] = if b == 2 { 1.3 } else { 0.6 };
+        weights[16] = if b == 2 { 1.3 } else if b == 4 { 0.0 } else { 0.6 };
         weights[17] = if b == 1 { 1.1 } else { 0.15 * spores };
         weights[18] = 0.5;
+        weights[19] = if b == 3 { 1.4 } else { 0.0 };
+        weights[20] = if b == 4 { 1.4 } else { 0.0 };
+        weights[21] = if b == 5 { 1.4 } else { 0.0 };
         if (self.last_room as usize) < N_ROOMS && self.last_room != AMBUSH {
             weights[self.last_room as usize] = 0.0;
         }
@@ -194,6 +209,9 @@ impl Game {
             15 => self.room_library(),
             16 => self.room_dark(),
             17 => self.room_spores(),
+            19 => self.room_ice_tomb(),
+            20 => self.room_lava_flow(),
+            21 => self.room_trap_hall(),
             _ => self.room_delver(),
         }
     }
@@ -204,7 +222,7 @@ impl Game {
         let kind = self.random_enemy();
         let def = enemy(kind);
         let has_food = self.hero.as_ref().map(|h| h.pack.iter().any(|i| i.def().kind == Kind::Food)).unwrap_or(false);
-        let beast = matches!(kind, EnemyKind::Gnawer | EnemyKind::Brute);
+        let beast = matches!(kind, EnemyKind::Gnawer | EnemyKind::Brute | EnemyKind::RimeWolf | EnemyKind::MagmaCrawler | EnemyKind::TempleAsp);
         let mut body = def.intro.t().to_string();
         if !self.lit() {
             body = tr!("In the dark you hear it before you see it. {}", "En la oscuridad lo oyes antes de verlo. {}", body);
@@ -1289,4 +1307,190 @@ impl Game {
             tick: true,
         });
     }
+    // ------------------------------------------------------------ deeper realms
+
+    fn room_ice_tomb(&mut self) {
+        let r = self.world.res("frost_lilies").clone();
+        let torch = self.has(ItemId::Torch);
+        let might = self.h().might;
+        let lilies = r.stock;
+        let body = if lilies > 0 {
+            tr!(
+                "A delver is frozen upright in a wall of blue ice, pack still on their back. Around their boots grow {} frost lilies.",
+                "Un explorador está congelado de pie en un muro de hielo azul, con la mochila a la espalda. A sus pies crecen {} lirios de escarcha.",
+                lilies
+            )
+        } else {
+            tr!(
+                "A delver is frozen upright in a wall of blue ice. The lilies at their feet were picked bare by {} in generation {}.",
+                "Un explorador está congelado de pie en un muro de hielo azul. {} arrancó los lirios a sus pies en la generación {}.",
+                r.depleted_by,
+                r.depleted_gen
+            )
+        };
+        let mut choices = vec![
+            ch_req(tr!("Melt them free with a torch", "Derretir el hielo con una antorcha"), tr!("uses a Torch", "gasta una Antorcha"), torch, |g| {
+                g.h().take(ItemId::Torch);
+                let gold = g.rng.range(6, 18) as u32;
+                g.h().gold += gold;
+                let id = *g.rng.pick(&[ItemId::ChainShirt, ItemId::Locket, ItemId::TravelRation, ItemId::FurCloak, ItemId::SilverOre]);
+                let t = g.give_id(id);
+                g.result(tr!("Thawed", "Descongelado"), tr!("The ice weeps and lets go. {} Their purse holds {} gold.", "El hielo llora y lo suelta. {} Su bolsa guarda {} de oro.", t, gold), Tone::Good, SceneKind::IceTomb)
+            }),
+            ch_req(tr!("Hack at the ice", "Picar el hielo"), tr!("Might, slow", "Fuerza, lento"), true, move |g| {
+                g.spend(2);
+                if g.check(might, 6) {
+                    let t = g.give_id(ItemId::SilverOre);
+                    g.result(tr!("Chipped free", "Liberado a golpes"), tr!("Your arms ache, but the pack comes loose. {}", "Te duelen los brazos, pero la mochila se suelta. {}", t), Tone::Good, SceneKind::IceTomb)
+                } else {
+                    g.hurt(2, bi!("was crushed by falling ice", "murió aplastado por el hielo"));
+                    g.result(tr!("Icefall", "Caída de hielo"), tr!("A shelf of ice cracks off above you. (-2 health)", "Una placa de hielo se desprende sobre ti. (-2 salud)"), Tone::Danger, SceneKind::IceTomb)
+                }
+            }),
+        ];
+        if lilies > 0 {
+            choices.push(ch(tr!("Pick a frost lily", "Coger un lirio de escarcha"), |g| {
+                let r = g.world.res("frost_lilies");
+                r.stock -= 1;
+                if r.stock == 0 {
+                    g.deplete("frost_lilies", 3);
+                }
+                let t = g.give_id(ItemId::FrostLily);
+                g.result(tr!("Frost lily", "Lirio de escarcha"), t, Tone::Good, SceneKind::IceTomb)
+            }));
+        }
+        choices.push(ch(tr!("Leave them to the cold", "Dejarlo al frío"), |g| g.next_room()));
+        self.room(SceneKind::IceTomb, tr!("The frozen delver", "El explorador helado"), body, choices);
+    }
+
+    fn room_lava_flow(&mut self) {
+        let r = self.world.res("obsidian").clone();
+        let boots = self.has(ItemId::CinderBoots);
+        let nimble = self.h().wits;
+        let n = r.stock;
+        if n == 0 {
+            let body = tr!(
+                "A river of lava, crusted at the edges. {} broke off all the black glass here in generation {}; it will take {} generations to cool again.",
+                "Un río de lava con los bordes encostrados. {} arrancó todo el vidrio negro en la generación {}; tardará {} generaciones en volver a enfriarse.",
+                r.depleted_by,
+                r.depleted_gen,
+                r.regrow_in
+            );
+            return self.room(SceneKind::LavaFlow, tr!("A cooled-out flow", "Una colada agotada"), body, vec![ch(tr!("Move on", "Seguir"), |g| g.next_room())]);
+        }
+        let cross = move |g: &mut Game| {
+            if boots || g.check(nimble, 6) {
+                let r = g.world.res("obsidian");
+                r.stock -= 1;
+                if r.stock == 0 {
+                    g.deplete("obsidian", 4);
+                }
+                let t = g.give_id(ItemId::Obsidian);
+                g.result(tr!("Black glass", "Vidrio negro"), t, Tone::Good, SceneKind::LavaFlow)
+            } else {
+                g.hurt(4, bi!("fell into a lava river", "cayó en un río de lava"));
+                g.result(tr!("Scorched", "Abrasado"), tr!("The crust breaks under you. You haul yourself out, trousers on fire. (-4 health)", "La costra se rompe bajo ti. Sales a rastras, con los pantalones ardiendo. (-4 salud)"), Tone::Danger, SceneKind::LavaFlow)
+            }
+        };
+        let choices = vec![
+            ch_req(
+                tr!("Cross the crust for obsidian", "Cruzar la costra por obsidiana"),
+                if boots { tr!("your Cinder Boots keep you safe", "tus Botas de Ceniza te protegen") } else { tr!("Wits, dangerous without Cinder Boots", "Ingenio, peligroso sin Botas de Ceniza") },
+                true,
+                cross,
+            ),
+            ch_req(tr!("Break off every shard", "Arrancar todas las esquirlas"), tr!("needs Cinder Boots, gone for 4 generations", "necesita Botas de Ceniza, desaparece 4 generaciones"), boots, move |g| {
+                g.spend(n);
+                let mut got = 0;
+                for _ in 0..n {
+                    if g.h().pack.len() < PACK_SIZE {
+                        g.h().pack.push(Item::new(ItemId::Obsidian));
+                        got += 1;
+                    }
+                }
+                g.deplete("obsidian", 4);
+                if g.rng.chance(0.4) {
+                    g.fight(EnemyKind::MagmaCrawler, None, Some(tr!("You pry loose {} shards. The lava bulges and something climbs out.", "Arrancas {} esquirlas. La lava se hincha y algo trepa fuera.", got)))
+                } else {
+                    g.result(tr!("Every shard", "Todas las esquirlas"), tr!("You pry loose {} shards of obsidian.", "Arrancas {} esquirlas de obsidiana.", got), Tone::Good, SceneKind::LavaFlow)
+                }
+            }),
+            ch(tr!("Keep to the cool rock", "Seguir por la roca fría"), |g| g.next_room()),
+        ];
+        self.room(
+            SceneKind::LavaFlow,
+            tr!("The lava river", "El río de lava"),
+            tr!("A river of lava slides past, crusted black where it cools. On the crust stand {} spires of obsidian.", "Un río de lava se desliza, encostrado de negro donde se enfría. Sobre la costra se alzan {} agujas de obsidiana.", n),
+            choices,
+        );
+    }
+
+    fn room_trap_hall(&mut self) {
+        let r = self.world.res("temple_idols").clone();
+        let pole = self.has(ItemId::ProbingPole);
+        let pick = self.has(ItemId::Lockpick);
+        let wits = self.h().wits;
+        let n = r.stock;
+        if n == 0 {
+            let body = tr!(
+                "A long hall of carved floor stones leads to bare altars. {} took the idols in generation {}. Darts still stick out of the walls.",
+                "Un largo pasillo de losas talladas lleva a altares vacíos. {} se llevó los ídolos en la generación {}. Aún sobresalen dardos de los muros.",
+                r.depleted_by,
+                r.depleted_gen
+            );
+            return self.room(SceneKind::TrapHall, tr!("Empty altars", "Altares vacíos"), body, vec![ch(tr!("Move on", "Seguir"), |g| g.next_room())]);
+        }
+        let walk = move |g: &mut Game| {
+            if pole || g.check(wits, 7) {
+                let r = g.world.res("temple_idols");
+                r.stock -= 1;
+                if r.stock == 0 {
+                    g.deplete("temple_idols", 5);
+                }
+                let t = g.give_id(ItemId::JadeIdol);
+                g.result(
+                    tr!("A jade idol", "Un ídolo de jade"),
+                    tr!("Stone by stone, you find the safe path. {}", "Losa a losa, encuentras el camino seguro. {}", t),
+                    Tone::Good,
+                    SceneKind::TrapHall,
+                )
+            } else {
+                g.hurt(4, bi!("was killed by a temple trap", "murió en una trampa del templo"));
+                g.result(tr!("Click", "Clic"), tr!("A stone sinks. Darts sing from the walls. (-4 health)", "Una losa se hunde. Los dardos cantan desde los muros. (-4 salud)"), Tone::Danger, SceneKind::TrapHall)
+            }
+        };
+        let choices = vec![
+            ch_req(
+                tr!("Cross to the altars", "Cruzar hasta los altares"),
+                if pole { tr!("your Probing Pole finds the traps", "tu Pértiga encuentra las trampas") } else { tr!("Wits, deadly without a Probing Pole", "Ingenio, mortal sin Pértiga") },
+                true,
+                walk,
+            ),
+            ch_req(tr!("Jam the dart holes, then take them all", "Atascar los agujeros y llevártelos todos"), tr!("needs a Lockpick, gone for 5 generations", "necesita Ganzúa, desaparece 5 generaciones"), pick, move |g| {
+                g.h().take(ItemId::Lockpick);
+                g.spend(2);
+                let mut got = 0;
+                for _ in 0..n {
+                    if g.h().pack.len() < PACK_SIZE {
+                        g.h().pack.push(Item::new(ItemId::JadeIdol));
+                        got += 1;
+                    }
+                }
+                g.deplete("temple_idols", 5);
+                if g.rng.chance(0.5) {
+                    g.fight(EnemyKind::JadeGuardian, None, Some(tr!("You lift {} idols. On the last plinth, a stone warrior turns its head.", "Levantas {} ídolos. En el último pedestal, un guerrero de piedra gira la cabeza.", got)))
+                } else {
+                    g.result(tr!("Every idol", "Todos los ídolos"), tr!("Your lockpick snaps in the last hole, but you leave with {} idols.", "Tu ganzúa se rompe en el último agujero, pero te vas con {} ídolos.", got), Tone::Good, SceneKind::TrapHall)
+                }
+            }),
+            ch(tr!("Not worth it", "No vale la pena"), |g| g.next_room()),
+        ];
+        self.room(
+            SceneKind::TrapHall,
+            tr!("The hall of altars", "La sala de los altares"),
+            tr!("A hall of carved floor stones runs to {} jade idols on their altars. Tiny holes pock the walls at knee height.", "Una sala de losas talladas lleva a {} ídolos de jade en sus altares. Agujeritos salpican los muros a la altura de la rodilla.", n),
+            choices,
+        );
+    }
+
 }
