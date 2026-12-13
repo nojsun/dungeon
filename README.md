@@ -16,7 +16,7 @@ Plays in English and Spanish (toggle on the title screen).
 ## Play
 
 - **Tap / click** a choice, or press **1-5**.
-- **I** opens the pack, **N** the family map, **Esc** closes overlays.
+- **I** opens the pack, **N** the family map, **P** the party, **Esc** closes overlays.
 - Rename your dynasty (Home → Property) and name weapons or armour (Pack → Name). On phones, tap the name box to bring up the keyboard.
 - The speaker button (or **M**) cycles music and effects, effects only, and mute.
 - Works in portrait (phones) and landscape.
@@ -66,6 +66,7 @@ cargo test --release
 | `src/game.rs` | Card flow, hunger, aging hooks, death and generations, market, combat |
 | `src/rooms.rs` | Every dungeon room and its choices |
 | `src/estate.rs` | Years, old age, home, businesses, marriage, children, heirs |
+| `src/party.rs` | Companions: hiring family, wages, fighting beside you, realm party gates |
 | `src/render.rs` | Procedural low-poly meshes, lighting shader, pixel filter |
 | `src/ui.rs` | Parchment-and-wood HUD, cards and overlays (drawn procedurally) |
 | `src/audio.rs`, `web/lb_audio.js` | Synthesised sound effects and generative music, WebAudio / native output |

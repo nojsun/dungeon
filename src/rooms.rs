@@ -1279,9 +1279,9 @@ impl Game {
         let last = b + 1 >= BIOMES.len();
         if self.world.flag(&format!("gate_{b}")) {
             let mut choices = vec![];
-            choices.push(ch(
+            choices.push(self.realm_door(
                 if last { tr!("Go deeper still", "Bajar aún más") } else { tr!("Pass into {}", "Pasar a {}", BIOMES[b + 1].name.t()) },
-                move |g| g.enter_realm(depth + 1),
+                depth + 1,
             ));
             choices.push(ch(tr!("Rest by the broken gate", "Descansar junto a la puerta rota"), |g| {
                 g.heal(4);
@@ -1298,7 +1298,7 @@ impl Game {
         let relic = self.hero.as_ref().and_then(|h| h.pack.iter().position(|i| i.def().kind == Kind::Relic && i.base_value() >= 40));
         let choices = vec![
             ch(tr!("Challenge {}", "Desafiar a {}", bdef.name.t()), move |g| g.fight(boss, None, None)),
-            ch_req(tr!("Offer a relic to pass, this once", "Ofrecer una reliquia para pasar, solo esta vez"), tr!("needs a relic worth 40+", "necesita una reliquia de 40+"), relic.is_some() && !last, move |g| {
+            ch_req(tr!("Offer a relic to pass, this once", "Ofrecer una reliquia para pasar, solo esta vez"), tr!("needs a relic worth 40+", "necesita una reliquia de 40+"), relic.is_some() && !last && self.party_len() >= crate::party::party_need(biome_of_depth(depth + 1)), move |g| {
                 if let Some(p) = relic {
                     g.h().pack.remove(p);
                 }

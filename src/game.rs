@@ -116,6 +116,8 @@ pub enum Overlay {
     Shops,
     /// The family's dungeon map.
     Map,
+    /// Companions for the next descent.
+    Party,
     /// Typing a new name for the family or a piece of gear.
     Rename,
 }
@@ -142,9 +144,20 @@ pub enum RowAct {
     ShopUpgrade(usize),
     ShopHire(usize),
     Rename(crate::naming::RenameTarget),
+    HireChild(usize),
+    HireKin(usize),
+    Dismiss(usize),
+}
+
+impl Row {
+    pub fn heading(label: String) -> Row {
+        Row { head: true, icon: None, label, sub: String::new(), buttons: vec![] }
+    }
 }
 
 pub struct Row {
+    /// A section heading rather than an entry.
+    pub head: bool,
     /// Item shown in a framed slot at the left of the row.
     pub icon: Option<Item>,
     pub label: String,
@@ -681,6 +694,7 @@ impl Game {
             met: vec![],
             sketch: vec![],
             sketch_deep: 0,
+            party: vec![],
         };
         let mut inherit = String::new();
         if cousin {
@@ -971,6 +985,7 @@ impl Game {
         if let Some(d) = self.map_shortcut() {
             entries.push((tr!("Follow the family map to depth {}", "Seguir el mapa familiar hasta la profundidad {}", d), d));
         }
+        let party = self.party_len();
         for &i in &realms {
             let depth = i as u32 * ROOMS_PER_BIOME + 1;
             let name = BIOMES[i].name.t();
@@ -994,7 +1009,17 @@ impl Game {
         let page = page % pages;
         let mut choices = vec![];
         for (label, depth) in entries.into_iter().skip(page * per).take(per) {
-            choices.push(ch(label, move |g| g.descend(depth)));
+            let need = crate::party::party_need(biome_of_depth(depth));
+            if party < need {
+                let hint = if need == 1 {
+                    tr!("Needs 1 companion; you have none. Hire family under Party.", "Necesita 1 acompañante; no tienes ninguno. Contrata familia en Grupo.")
+                } else {
+                    tr!("Needs {} companions; you have {}. Hire family under Party.", "Necesita {} acompañantes; tienes {}. Contrata familia en Grupo.", need, party)
+                };
+                choices.push(ch_req(label, hint, false, move |g| g.descend(depth)));
+            } else {
+                choices.push(ch(label, move |g| g.descend(depth)));
+            }
         }
         if pages > 1 {
             choices.push(ch(tr!("Other routes...", "Otras rutas..."), move |g| g.route_page(page + 1)));
@@ -1026,6 +1051,7 @@ impl Game {
         let b = biome_of_depth(depth);
         self.descend_perks();
         self.notes.push(tr!("You descend into {}. {}", "Desciendes a {}. {}", BIOMES[b].name.t(), BIOMES[b].blurb.t()));
+        self.party_set_out();
         if b == 1 && !self.h().has(ItemId::SporeMask) {
             self.note(tr!("Without a spore mask, every breath here is a risk.", "Sin máscara de esporas, cada respiración aquí es un riesgo."));
         }
@@ -1250,7 +1276,7 @@ impl Game {
                 let slots = [(tr!("Weapon", "Arma"), h.weapon, RenameTarget::Weapon), (tr!("Armour", "Armadura"), h.armor, RenameTarget::Armor)];
                 for (slot, it, target) in slots {
                     if let Some(it) = it {
-                        rows.push(Row {
+                        rows.push(Row { head: false,
                             icon: Some(it),
                             label: format!("{slot}: {}", it.name()),
                             sub: format!("{}{}", Self::stat_line(&it), it.def().desc.t()),
@@ -1271,13 +1297,13 @@ impl Game {
                         _ => {}
                     }
                     b.push((tr!("Drop", "Tirar"), true, RowAct::Drop(i)));
-                    rows.push(Row { icon: Some(*it), label: it.name(), sub: format!("{}{}", Self::stat_line(it), d.desc.t()), buttons: b });
+                    rows.push(Row { head: false, icon: Some(*it), label: it.name(), sub: format!("{}{}", Self::stat_line(it), d.desc.t()), buttons: b });
                 }
             }
             Overlay::Sell => {
                 for (i, it) in h.pack.iter().enumerate() {
                     let p = self.sell_price(it);
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: Some(*it),
                         label: it.name(),
                         sub: tr!("Worth {} gold in calmer times.", "Vale {} de oro en tiempos tranquilos.", it.base_value()),
@@ -1285,7 +1311,7 @@ impl Game {
                     });
                 }
                 if let Some(w) = h.weapon {
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: Some(w),
                         label: tr!("{} (equipped)", "{} (equipada)", w.name()),
                         sub: tr!("Your weapon.", "Tu arma."),
@@ -1293,7 +1319,7 @@ impl Game {
                     });
                 }
                 if let Some(a) = h.armor {
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: Some(a),
                         label: tr!("{} (equipped)", "{} (equipada)", a.name()),
                         sub: tr!("Your armour.", "Tu armadura."),
@@ -1327,7 +1353,7 @@ impl Game {
                         }
                         _ => String::new(),
                     };
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: Some(it),
                         label: it.name(),
                         sub: format!("{}{}{}", Self::stat_line(&it), worth, d.desc.t()),
@@ -1350,15 +1376,15 @@ impl Game {
                             } else {
                                 tr!(" Bring Silver Ore to halve the price.", " Trae Mena de Plata para pagar la mitad.")
                             };
-                            rows.push(Row {
+                            rows.push(Row { head: false,
                                 icon: Some(it),
                                 label: format!("{slot}: {}", it.name()),
                                 sub: format!("{}{}", tr!("Upgrade to +{} (max +{}): one more point.", "Mejorar a +{} (máx. +{}): un punto más.", it.lvl + 1, max_level(it.id)), tip),
                                 buttons: vec![(tr!("Upgrade: {} gold", "Mejorar: {} oro", c), h.gold >= c, act)],
                             });
                         }
-                        Some(it) => rows.push(Row { icon: Some(it), label: format!("{slot}: {}", it.name()), sub: tr!("Fully upgraded.", "Mejorado al máximo."), buttons: vec![] }),
-                        None => rows.push(Row {
+                        Some(it) => rows.push(Row { head: false, icon: Some(it), label: format!("{slot}: {}", it.name()), sub: tr!("Fully upgraded.", "Mejorado al máximo."), buttons: vec![] }),
+                        None => rows.push(Row { head: false,
                             icon: None,
                             label: tr!("{}: none", "{}: ninguna", slot),
                             sub: tr!("Buy one at the market first.", "Compra una en el mercado primero."),
@@ -1369,7 +1395,7 @@ impl Game {
             }
             Overlay::Chronicle => {
                 let w = &self.world;
-                rows.push(Row {
+                rows.push(Row { head: false,
                     icon: None,
                     label: tr!("The {} line, generation {}", "El linaje {}, generación {}", w.family, w.generation),
                     sub: tr!(
@@ -1383,7 +1409,7 @@ impl Game {
                 });
                 for e in &w.events {
                     let d = world_event(e.kind);
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: None,
                         label: d.name.t().into(),
                         sub: tr!("{} ({} more generations)", "{} ({} generaciones más)", d.announce.t(), e.gens_left),
@@ -1392,7 +1418,7 @@ impl Game {
                 }
                 for r in &w.resources {
                     if r.regrow_in > 0 {
-                        rows.push(Row {
+                        rows.push(Row { head: false,
                             icon: None,
                             label: tr!("{}: depleted", "{}: agotado", resource_name(&r.id)),
                             sub: tr!(
@@ -1407,12 +1433,12 @@ impl Game {
                     }
                 }
                 for line in w.chronicle.iter().rev().take(30) {
-                    rows.push(Row { icon: None, label: pick(line).to_string(), sub: String::new(), buttons: vec![] });
+                    rows.push(Row { head: false, icon: None, label: pick(line).to_string(), sub: String::new(), buttons: vec![] });
                 }
             }
             Overlay::Tree => {
                 let w = &self.world;
-                rows.push(Row {
+                rows.push(Row { head: false,
                     icon: None,
                     label: tr!("The {} family tree", "Árbol familiar de los {}", w.family),
                     sub: tr!("{} generations. Each head of the family, from the founder down.", "{} generaciones. Cada cabeza de familia, desde el fundador.", w.generation),
@@ -1428,7 +1454,7 @@ impl Game {
                         Fate::Looted => tr!("bones picked clean by kin", "huesos despojados por su familia"),
                         Fate::Freed => tr!("put to rest by kin", "liberado por su familia"),
                     };
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: None,
                         label: tr!("Gen {}  {}", "Gen {}  {}", a.generation, a.name),
                         sub: tr!(
@@ -1444,36 +1470,37 @@ impl Game {
                     });
                 }
                 if let Some(h) = &self.hero {
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: None,
                         label: tr!("Gen {}  {} (you)", "Gen {}  {} (tú)", w.generation, h.name),
                         sub: tr!("{}. Age {}.", "{}. Edad {}.", capitalize(pick(&h.relation)), h.age),
                         buttons: vec![],
                     });
                     if let Some(s) = &w.spouse {
-                        rows.push(Row { icon: None, label: format!("   + {s}"), sub: tr!("Spouse", "Cónyuge"), buttons: vec![] });
+                        rows.push(Row { head: false, icon: None, label: format!("   + {s}"), sub: tr!("Spouse", "Cónyuge"), buttons: vec![] });
                     }
                     for c in &w.children {
                         let rel = if c.female { tr!("Daughter", "Hija") } else { tr!("Son", "Hijo") };
-                        rows.push(Row { icon: None, label: format!("   > {}", c.name), sub: format!("{rel}. {}: {}", c.talent.name(), c.talent.desc()), buttons: vec![] });
+                        rows.push(Row { head: false, icon: None, label: format!("   > {}", c.name), sub: format!("{rel}. {}: {}", c.talent.name(), c.talent.desc()), buttons: vec![] });
                     }
                 }
             }
             Overlay::Estate => rows = self.estate_rows(),
             Overlay::Shops => rows = self.shop_rows(),
+            Overlay::Party => rows = self.party_rows(),
             Overlay::Map | Overlay::Rename => {}
             Overlay::Look => {
                 let look = h.look;
                 for (i, (part, opts)) in LOOK_PARTS.iter().enumerate() {
                     let v = look.get(i) as usize;
-                    rows.push(Row {
+                    rows.push(Row { head: false,
                         icon: None,
                         label: format!("{}: {}", part.t(), opts[v.min(opts.len() - 1)].t()),
                         sub: format!("{} / {}", v + 1, opts.len()),
                         buttons: vec![("<".to_string(), true, RowAct::Look(i, false)), (">".to_string(), true, RowAct::Look(i, true))],
                     });
                 }
-                rows.push(Row { icon: None, label: tr!("Surprise me", "Sorpréndeme"), sub: tr!("A random look.", "Un aspecto al azar."), buttons: vec![(tr!("Roll", "Tirar"), true, RowAct::LookRandom)] });
+                rows.push(Row { head: false, icon: None, label: tr!("Surprise me", "Sorpréndeme"), sub: tr!("A random look.", "Un aspecto al azar."), buttons: vec![(tr!("Roll", "Tirar"), true, RowAct::LookRandom)] });
             }
             Overlay::None => {}
         }
@@ -1485,6 +1512,7 @@ impl Game {
         match act {
             RowAct::BuyHome | RowAct::BuyBiz(_) | RowAct::BuyFurn(_) => self.estate_act(act),
             RowAct::Rename(t) => self.open_rename(t),
+            RowAct::HireChild(_) | RowAct::HireKin(_) | RowAct::Dismiss(_) => self.party_act(act),
             RowAct::ShopWork(_) | RowAct::ShopPrice(..) | RowAct::ShopUpgrade(_) | RowAct::ShopHire(_) => self.shop_act(act),
             RowAct::Look(part, fwd) => {
                 let n = LOOK_PARTS[part].1.len() as u8;
@@ -1606,7 +1634,9 @@ impl Game {
         let def = enemy(kind);
         let depth = self.depth() as i32;
         let danger = self.world.danger();
-        let mut hp = ((def.hp + depth / 2) as f32 * (0.8 + 0.2 * danger)).round() as i32;
+        // the deep realms are meant for a party, not a lone hero
+        let deep = 1.0 + 0.3 * (biome_of_depth(depth as u32) as f32 - 2.0).max(0.0);
+        let mut hp = ((def.hp + depth / 2) as f32 * (0.8 + 0.2 * danger) * deep).round() as i32;
         let mut name = bi2(def.name.0, def.name.1);
         let mut look = def.look;
         let mut loot = vec![];
@@ -1846,7 +1876,12 @@ impl Game {
         if take > 0.0 {
             dmg_taken = ((power as f32 * take).round() as i32 - defense).max(1);
             let (en, es) = name_bi.split_once(SEP).unwrap_or((&name_bi, &name_bi));
-            self.hurt(dmg_taken, bi2(&format!("was slain by {en}"), &format!("fue abatido por {es}")));
+            if let Some(line) = self.party_absorb(dmg_taken, &name_bi) {
+                lines.push(line);
+                dmg_taken = 0;
+            } else {
+                self.hurt(dmg_taken, bi2(&format!("was slain by {en}"), &format!("fue abatido por {es}")));
+            }
             self.fx.lunge = 1.0;
             if fungal && atk.kind == Hex && !self.h().has(ItemId::SporeMask) && self.rng.chance(0.5) {
                 self.infect();
@@ -1863,6 +1898,11 @@ impl Game {
         if deal > 0.0 {
             dmg_dealt = ((my_attack as f32 * deal).round() as i32).max(1);
             self.fx.hit = 1.0;
+        }
+        if resp != Heal {
+            let (extra, line) = self.party_strike(dmg_dealt > 0);
+            dmg_dealt += extra;
+            lines.extend(line);
         }
         let mut summary = lines.join(" ");
         if dmg_taken > 0 || dmg_dealt > 0 {
@@ -1914,7 +1954,7 @@ impl Game {
             let mut choices = vec![];
             if b + 1 < BIOMES.len() {
                 let depth = self.depth() + 1;
-                choices.push(ch(tr!("Pass through into {}", "Cruzar hacia {}", BIOMES[b + 1].name.t()), move |g| g.enter_realm(depth)));
+                choices.push(self.realm_door(tr!("Pass through into {}", "Cruzar hacia {}", BIOMES[b + 1].name.t()), depth));
             }
             choices.push(ch(tr!("Catch your breath here", "Recuperar el aliento aquí"), |g| g.next_room()));
             lines.push(tr!("The gate stands open. It will stay open for your descendants.", "La puerta queda abierta. Seguirá abierta para tus descendientes."));
@@ -1922,6 +1962,22 @@ impl Game {
             return;
         }
         self.result(tr!("Victory", "Victoria"), lines.join(" "), Tone::Good, SceneKind::Hall);
+    }
+
+    /// A way into the next realm, locked while the party is too small for it.
+    pub fn realm_door(&self, label: String, depth: u32) -> Choice {
+        let need = crate::party::party_need(biome_of_depth(depth));
+        let have = self.party_len();
+        if have < need {
+            let hint = if need == 1 {
+                tr!("Too dangerous without a companion. Hire family under Party.", "Demasiado peligroso sin un acompañante. Contrata familia en Grupo.")
+            } else {
+                tr!("Too dangerous with fewer than {} companions (you have {}).", "Demasiado peligroso con menos de {} acompañantes (tienes {}).", need, have)
+            };
+            ch_req(label, hint, false, move |g| g.enter_realm(depth))
+        } else {
+            ch(label, move |g| g.enter_realm(depth))
+        }
     }
 
     pub fn enter_realm(&mut self, depth: u32) {
@@ -2259,6 +2315,43 @@ mod tests {
         assert_eq!(g.climb_cost(), 1);
         g.world.map_deep = 5;
         assert_eq!(g.climb_cost(), 0, "a mapped level shortens it again");
+    }
+
+    #[test]
+    fn family_companions_and_deep_gates() {
+        use crate::party::party_need;
+        let mut g = sample_family();
+        g.h().age = 45; // Greta and Lukas are grown now
+        g.refresh_kin();
+        assert_eq!(g.world.kin_pool.len(), 4);
+        assert!(g.party_rows().iter().any(|r| r.head));
+        let depth = |b: u32| b * ROOMS_PER_BIOME + 1;
+        assert!(!g.realm_door("x".into(), depth(3)).enabled, "the Rimefrost needs a companion");
+        g.party_act(RowAct::HireChild(0));
+        g.party_act(RowAct::HireKin(0));
+        assert_eq!(g.party_len(), 2);
+        assert!(g.h().party[0].child && g.h().party[0].wage == 0);
+        assert!(g.realm_door("x".into(), depth(4)).enabled);
+        assert!(!g.realm_door("x".into(), depth(5)).enabled, "the Sunken Temple needs three");
+        assert_eq!(party_need(5), 3);
+        // a relative you cannot pay stays home; your own child comes for free
+        g.h().gold = 0;
+        g.descend(1);
+        assert_eq!(g.party_len(), 1);
+        // they fight beside you
+        let (extra, line) = g.party_strike(true);
+        assert!(extra >= 1 && line.is_some());
+        // and may die for you
+        let name = g.h().party[0].name.clone();
+        g.h().party[0].hp = 1;
+        let mut tries = 0;
+        while g.party_len() > 0 && tries < 500 {
+            g.party_absorb(5, "wolf\u{1f}lobo");
+            tries += 1;
+        }
+        assert_eq!(g.party_len(), 0);
+        assert!(!g.world.children.iter().any(|c| c.name == name), "a fallen child is no longer an heir");
+        assert!(g.world.chronicle.last().unwrap().contains(&name));
     }
 
     #[test]

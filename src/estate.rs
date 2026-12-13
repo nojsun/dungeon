@@ -136,7 +136,7 @@ impl Game {
         let gold = self.hero.as_ref().map(|h| h.gold).unwrap_or(0);
         let mut rows = vec![];
         if self.world.businesses.is_empty() {
-            rows.push(Row { icon: None, label: tr!("No businesses yet", "Aún no tienes negocios"), sub: tr!("Buy one in the Property tab, then run it from here.", "Compra uno en la pestaña Propiedades y dirígelo desde aquí."), buttons: vec![] });
+            rows.push(Row { head: false, icon: None, label: tr!("No businesses yet", "Aún no tienes negocios"), sub: tr!("Buy one in the Property tab, then run it from here.", "Compra uno en la pestaña Propiedades y dirígelo desde aquí."), buttons: vec![] });
             return rows;
         }
         for (i, b) in self.world.businesses.iter().enumerate() {
@@ -144,7 +144,7 @@ impl Game {
             let d = biz(*b);
             let (made, _, p) = self.shop_numbers(&s);
             let (pname, _) = product_name(*b);
-            rows.push(Row {
+            rows.push(Row { head: false,
                 icon: Some(Item::new(product_icon(*b))),
                 label: tr!("{} (level {}, {} workers)", "{} (nivel {}, {} empleados)", d.name.t(), s.level, s.staff),
                 sub: tr!(
@@ -159,7 +159,7 @@ impl Game {
                 buttons: vec![(tr!("Work a shift", "Trabajar"), true, RowAct::ShopWork(i))],
             });
             let price_names = [tr!("Cheap", "Barato"), tr!("Fair", "Justo"), tr!("Dear", "Caro")];
-            rows.push(Row {
+            rows.push(Row { head: false,
                 icon: None,
                 label: tr!("   Prices: {} ({:.1} gold each)", "   Precios: {} ({:.1} de oro cada uno)", price_names[s.price as usize % 3], p),
                 sub: tr!("Cheap sells everything, dear sells less but for more.", "Barato lo vende todo; caro vende menos pero por más."),
@@ -174,7 +174,7 @@ impl Game {
                 let c = hire_cost(&s);
                 b2.push((tr!("Hire: {}", "Contratar: {}", c), gold >= c, RowAct::ShopHire(i)));
             }
-            rows.push(Row {
+            rows.push(Row { head: false,
                 icon: None,
                 label: tr!("   Grow the {}", "   Hacer crecer: {}", d.name.t()),
                 sub: tr!("Expanding doubles what you make. Each worker adds half and costs {} gold a year.", "Ampliar duplica la producción. Cada empleado añade la mitad y cuesta {} de oro al año.", WAGE),
@@ -412,47 +412,82 @@ impl Game {
         self.show(Card { title: tr!("Home and family", "Hogar y familia"), body, scene, choices, tone: Tone::Calm, tick: false });
     }
 
+    /// The Property page: what you can buy now first, then what needs a bigger home, then a
+    /// compact summary of what the family already owns.
     pub fn estate_rows(&self) -> Vec<Row> {
         let gold = self.hero.as_ref().map(|h| h.gold).unwrap_or(0);
-        let mut rows = vec![];
         let home = self.world.home;
-        rows.push(Row {
-            icon: None,
-            label: tr!("Dynasty: the {} family", "Dinastía: la familia {}", self.world.family),
-            sub: tr!("Change the name your line carries from now on.", "Cambia el nombre que tu linaje llevará desde ahora."),
-            buttons: vec![(tr!("Rename", "Renombrar"), true, RowAct::Rename(crate::naming::RenameTarget::Family))],
-        });
+        let mut buy: Vec<(u32, Row)> = vec![];
+        let mut locked = vec![];
+        let mut owned: Vec<String> = vec![];
         match home_cost(home) {
-            Some(c) => rows.push(Row {
+            Some(c) => buy.push((c, Row {
+                head: false,
                 icon: None,
-                label: tr!("Home: {} -> {}", "Hogar: {} -> {}", home_name(home), home_name(home + 1)),
+                label: tr!("Upgrade home: {} -> {}", "Mejorar hogar: {} -> {}", home_name(home), home_name(home + 1)),
                 sub: home_perk(home + 1).to_string(),
                 buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", c), gold >= c, RowAct::BuyHome)],
-            }),
-            None => rows.push(Row { icon: None, label: tr!("Home: {}", "Hogar: {}", home_name(home)), sub: home_perk(home).to_string(), buttons: vec![] }),
+            })),
+            None => {}
+        }
+        if home > 0 {
+            owned.push(home_name(home).to_string());
         }
         for (i, f) in ALL_FURN.iter().enumerate() {
             let d = furn(*f);
-            let owned = self.world.has_furn(*f);
-            let (label, buttons) = if owned {
-                (tr!("{} (in your home)", "{} (en tu hogar)", d.name.t()), vec![])
+            if self.world.has_furn(*f) {
+                owned.push(d.name.t().to_string());
             } else if home < d.needs {
-                (d.name.t().to_string(), vec![(tr!("Needs {}", "Requiere {}", home_name(d.needs)), false, RowAct::BuyFurn(i))])
+                locked.push(Row {
+                    head: false,
+                    icon: None,
+                    label: d.name.t().to_string(),
+                    sub: tr!("Needs {}. {}", "Requiere {}. {}", home_name(d.needs), d.perk.t()),
+                    buttons: vec![],
+                });
             } else {
-                (d.name.t().to_string(), vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyFurn(i))])
-            };
-            rows.push(Row { icon: None, label, sub: d.perk.t().to_string(), buttons });
+                buy.push((d.cost, Row {
+                    head: false,
+                    icon: None,
+                    label: d.name.t().to_string(),
+                    sub: d.perk.t().to_string(),
+                    buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyFurn(i))],
+                }));
+            }
         }
         for (i, b) in ALL_BIZ.iter().enumerate() {
             let d = biz(*b);
-            let owned = self.world.has_biz(*b);
-            rows.push(Row {
+            if self.world.has_biz(*b) {
+                owned.push(d.name.t().to_string());
+                continue;
+            }
+            buy.push((d.cost, Row {
+                head: false,
                 icon: None,
-                label: if owned { tr!("{} (yours)", "{} (tuya)", d.name.t()) } else { d.name.t().to_string() },
-                sub: tr!("{} About {} gold a year to start; run it from the Business tab.", "{} Unos {} de oro al año al empezar; dirígelo desde la pestaña Negocios.", d.perk.t(), self.shop_forecast(*b)),
-                buttons: if owned { vec![] } else { vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyBiz(i))] },
-            });
+                label: tr!("{} (business)", "{} (negocio)", d.name.t()),
+                sub: tr!("{} About {} gold a year to start.", "{} Unos {} de oro al año al empezar.", d.perk.t(), self.shop_forecast(*b)),
+                buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyBiz(i))],
+            }));
         }
+        // affordable first, then cheapest
+        buy.sort_by_key(|(c, _)| (*c > gold, *c));
+        let mut rows = vec![];
+        if !buy.is_empty() {
+            rows.push(Row::heading(tr!("Buy now ({})", "Comprar ahora ({})", buy.len())));
+            rows.extend(buy.into_iter().map(|(_, r)| r));
+        }
+        if !locked.is_empty() {
+            rows.push(Row::heading(tr!("Needs a bigger home ({})", "Requiere un hogar mayor ({})", locked.len())));
+            rows.extend(locked);
+        }
+        rows.push(Row::heading(tr!("Your family", "Tu familia")));
+        rows.push(Row {
+            head: false,
+            icon: None,
+            label: tr!("Dynasty: the {} family", "Dinastía: la familia {}", self.world.family),
+            sub: if owned.is_empty() { tr!("You own nothing yet.", "Aún no posees nada.") } else { tr!("Owned: {}.", "En propiedad: {}.", owned.join(", ")) },
+            buttons: vec![(tr!("Rename", "Renombrar"), true, RowAct::Rename(crate::naming::RenameTarget::Family))],
+        });
         rows
     }
 

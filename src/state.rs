@@ -75,6 +75,25 @@ pub struct MapMark {
     pub mark: u8,
 }
 
+/// A relative who comes down with the hero: an adult child or a hired cousin, uncle, aunt...
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct Companion {
+    pub name: String,
+    /// Bilingual kinship ("Cousin", "Primo"), see `i18n::pick`.
+    pub kin: String,
+    pub female: bool,
+    pub age: u32,
+    pub might: i32,
+    pub hp: i32,
+    pub max_hp: i32,
+    /// Gold asked for each descent (0 for the hero's own children).
+    pub wage: u32,
+    /// One of the hero's own children (an heir: losing them is losing an heir).
+    pub child: bool,
+    #[nserde(default)]
+    pub look: Appearance,
+}
+
 #[derive(Clone, Debug, SerJson, DeJson)]
 pub struct ActiveEvent {
     pub kind: WorldEventKind,
@@ -129,6 +148,11 @@ pub struct World {
     /// Names given to weapons and armour (see `Item::nick`).
     #[nserde(default)]
     pub nicknames: Vec<String>,
+    /// Relatives in the village willing to be hired for dives, and the generation they belong to.
+    #[nserde(default)]
+    pub kin_pool: Vec<Companion>,
+    #[nserde(default)]
+    pub kin_gen: u32,
 }
 
 /// A family business as it is run: size, workers, pricing and unsold goods.
@@ -300,6 +324,8 @@ impl World {
             map_by: String::new(),
             map_gen: 0,
             nicknames: vec![],
+            kin_pool: vec![],
+            kin_gen: 0,
         }
     }
 
@@ -463,6 +489,9 @@ pub struct Character {
     pub sketch: Vec<MapMark>,
     #[nserde(default)]
     pub sketch_deep: u32,
+    /// Relatives travelling with the hero.
+    #[nserde(default)]
+    pub party: Vec<Companion>,
 }
 
 impl Character {

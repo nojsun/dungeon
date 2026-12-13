@@ -263,9 +263,19 @@ impl Ui {
         if g.overlay == Overlay::None {
             self.card(g, l);
         } else {
-            self.overlay(g, l, m);
+            // lists get the whole screen under the HUD in portrait, so more options show at once
+            let landscape = screen_width() > screen_height() * 1.1;
+            if !landscape && !matches!(g.overlay, Overlay::Look | Overlay::Tree) {
+                let bar = Self::size(l.u, 12.0) as f32 * 2.4 + 6.0 * l.u * 2.5;
+                let mg = (6.0 * l.u).round();
+                let full = Layout { view: l.view, panel: Rect::new(mg, bar + mg, screen_width() - 2.0 * mg, screen_height() - bar - 2.0 * mg), px: l.px, u: l.u };
+                self.overlay(g, &full, m);
+            } else {
+                self.overlay(g, l, m);
+            }
         }
-        if g.overlay != Overlay::Tree {
+        let full_page = g.overlay != Overlay::None && !matches!(g.overlay, Overlay::Look) && screen_width() <= screen_height() * 1.1;
+        if g.overlay != Overlay::Tree && !full_page {
             self.sound_button(l);
         }
         self.last_mouse = m;
@@ -294,6 +304,9 @@ impl Ui {
         if is_key_pressed(KeyCode::N) && !typing && g.hero.is_some() && g.combat.is_none() {
             self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Map { Overlay::None } else { Overlay::Map }));
         }
+        if is_key_pressed(KeyCode::P) && !typing && g.hero.is_some() && g.combat.is_none() {
+            self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Party { Overlay::None } else { Overlay::Party }));
+        }
         if is_key_pressed(KeyCode::I) && !typing && g.hero.is_some() && g.combat.is_none() {
             self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Pack { Overlay::None } else { Overlay::Pack }));
         }
@@ -318,6 +331,9 @@ impl Ui {
                     }
                     if o == Overlay::Map {
                         self.map_fresh = true;
+                    }
+                    if o == Overlay::Party {
+                        g.refresh_kin();
                     }
                     if o == Overlay::Look {
                         g.open_creator();
@@ -501,6 +517,9 @@ impl Ui {
         } else {
             crate::data::VILLAGE.to_string()
         };
+        if !h.party.is_empty() {
+            extra.push_str(&format!("  +{}", h.party.len()));
+        }
         if h.infection > 0 {
             extra.push_str(&tr!("  rot {}/3", "  podred. {}/3", h.infection));
         }
@@ -523,6 +542,12 @@ impl Ui {
             bx -= w + pad;
             if self.button(Rect::new(bx, by, w, bh2), &map, bs, true, u) {
                 self.actions.push(UiAction::Overlay(Overlay::Map));
+            }
+            let party = tr!("Party {}/{}", "Grupo {}/{}", h.party.len(), crate::party::MAX_PARTY);
+            let w = self.width(&party, bs, true) + pad * 4.0;
+            bx -= w + pad;
+            if self.button(Rect::new(bx, by, w, bh2), &party, bs, true, u) {
+                self.actions.push(UiAction::Overlay(Overlay::Party));
             }
             if h.in_dungeon && g.card.tick {
                 let up = tr!("Surface", "Salir");
@@ -643,11 +668,13 @@ impl Ui {
                 (Overlay::Smith, tr!("Smith", "Herrero")),
                 (Overlay::Pack, tr!("Pack", "Mochila")),
             ],
-            Overlay::Pack | Overlay::Buy | Overlay::Sell | Overlay::Smith => vec![(Overlay::Pack, tr!("Pack", "Mochila"))],
+            Overlay::Pack | Overlay::Buy | Overlay::Sell | Overlay::Smith => vec![(Overlay::Pack, tr!("Pack", "Mochila")), (Overlay::Party, tr!("Party", "Grupo"))],
             Overlay::Chronicle | Overlay::Tree => vec![(Overlay::Chronicle, tr!("Chronicle", "Crónica")), (Overlay::Tree, tr!("Family", "Familia"))],
-            Overlay::Estate | Overlay::Look | Overlay::Shops => vec![
+            Overlay::Party if !in_town => vec![(Overlay::Pack, tr!("Pack", "Mochila")), (Overlay::Party, tr!("Party", "Grupo"))],
+            Overlay::Estate | Overlay::Look | Overlay::Shops | Overlay::Party => vec![
                 (Overlay::Estate, tr!("Property", "Propiedades")),
                 (Overlay::Shops, tr!("Business", "Negocios")),
+                (Overlay::Party, tr!("Party", "Grupo")),
                 (Overlay::Look, tr!("Looks", "Aspecto")),
             ],
             Overlay::Map => vec![(Overlay::Map, tr!("Family map", "Mapa familiar"))],
@@ -724,7 +751,15 @@ impl Ui {
         let mut heights = vec![];
         let mut content = 0.0;
         let mut prepared = vec![];
+        let hs = Self::size(u, 11.0);
         for row in &rows {
+            if row.head {
+                let h = hs as f32 * 2.0;
+                content += h + pad * 0.5;
+                heights.push(h);
+                prepared.push((vec![], vec![]));
+                continue;
+            }
             let bw: f32 = row.buttons.iter().map(|b| self.width(&b.0, bs, true) + pad * 3.0 + pad * 0.5).sum();
             let slot = if row.icon.is_some() { icon_slot(u) + pad * 0.6 } else { 0.0 };
             let tw = list.w - bw - pad * 1.5 - slot;
@@ -742,10 +777,17 @@ impl Ui {
         self.scroll = self.scroll.clamp(0.0, (content - list.h).max(0.0));
 
         let mut ry = list.y - self.scroll;
+        // rows that are only partly in view are clipped, so nothing is ever hidden in a gap
+        unsafe {
+            get_internal_gl().quad_gl.scissor(Some((list.x as i32, list.y as i32, list.w.ceil() as i32 + 1, list.h.ceil() as i32)));
+        }
         for (i, row) in rows.iter().enumerate() {
             let h = heights[i];
-            // only rows that fit entirely are drawn (cheap clipping without scissor state)
-            if ry >= list.y - 1.0 && ry + h <= list.y + list.h + 1.0 {
+            if row.head && ry + h > list.y && ry < list.y + list.h {
+                draw_rectangle(list.x, ry + t, list.w, h - t * 2.0, OUTLINE);
+                draw_rectangle(list.x + t * 0.5, ry + t * 1.5, list.w - t, h - t * 3.0, WOOD);
+                self.text_sh(&row.label, list.x + pad, ry + h / 2.0 + hs as f32 * 0.35, hs, CREAM, true, u);
+            } else if ry + h > list.y && ry < list.y + list.h {
                 let r = Rect::new(list.x, ry, list.w, h);
                 draw_rectangle(r.x, r.y, r.w, r.h, PARCH_EDGE);
                 draw_rectangle(r.x + t * 0.5, r.y + t * 0.5, r.w - t, r.h - t, PARCH_DARK);
@@ -772,7 +814,9 @@ impl Ui {
                     let w = self.width(label, bs, true) + pad * 3.0;
                     bx -= w;
                     let br = Rect::new(bx, ry + (h - bs as f32 * 2.3) / 2.0, w, bs as f32 * 2.3);
-                    if self.button(br, label, bs, *enabled, u) {
+                    // a half-hidden button only answers where it can be seen
+                    let seen = br.y >= list.y - 1.0 && br.y + br.h <= list.y + list.h + 1.0;
+                    if self.button(br, label, bs, *enabled && seen, u) && seen {
                         self.actions.push(UiAction::Row(*act));
                     }
                     bx -= pad * 0.5;
@@ -780,7 +824,24 @@ impl Ui {
             }
             ry += h + pad * 0.5;
         }
+        unsafe {
+            get_internal_gl().quad_gl.scissor(None);
+        }
         if content > list.h {
+            // a clear cue that there is more below (or above)
+            let more = self.scroll < content - list.h - 2.0;
+            if more {
+                let txt = tr!("more below", "más abajo");
+                let fs = Self::size(u, 10.0);
+                let w = self.width(&txt, fs, true) + pad * 3.0;
+                let r = Rect::new(list.x + pad, list.y + list.h - fs as f32 * 1.3, w, fs as f32 * 1.9);
+                draw_rectangle(r.x, r.y, r.w, r.h, OUTLINE);
+                draw_rectangle(r.x + t * 0.5, r.y + t * 0.5, r.w - t, r.h - t, STEEL_LO);
+                self.text(&txt, r.x + pad * 1.5, r.y + r.h / 2.0 + fs as f32 * 0.35, fs, CREAM, true);
+                let ax = r.x + pad * 0.6;
+                let ay = r.y + r.h / 2.0;
+                draw_triangle(vec2(ax - 3.0 * u, ay - 2.0 * u), vec2(ax + 3.0 * u, ay - 2.0 * u), vec2(ax, ay + 3.0 * u), CREAM);
+            }
             let sh = list.h * list.h / content;
             let sy = list.y + (list.h - sh) * (self.scroll / (content - list.h));
             draw_rectangle(p.x + p.w - 4.0 * u, sy, 3.0 * u, sh, STEEL);
