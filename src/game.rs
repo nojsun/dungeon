@@ -125,6 +125,8 @@ pub enum RowAct {
 }
 
 pub struct Row {
+    /// Item shown in a framed slot at the left of the row.
+    pub icon: Option<Item>,
     pub label: String,
     pub sub: String,
     pub buttons: Vec<(String, bool, RowAct)>,
@@ -1109,6 +1111,7 @@ impl Game {
                 for (slot, it) in slots {
                     if let Some(it) = it {
                         rows.push(Row {
+                            icon: Some(it),
                             label: format!("{slot}: {}", it.name()),
                             sub: format!("{}{}", Self::stat_line(&it), it.def().desc.t()),
                             buttons: vec![],
@@ -1125,13 +1128,14 @@ impl Game {
                         _ => {}
                     }
                     b.push((tr!("Drop", "Tirar"), true, RowAct::Drop(i)));
-                    rows.push(Row { label: it.name(), sub: format!("{}{}", Self::stat_line(it), d.desc.t()), buttons: b });
+                    rows.push(Row { icon: Some(*it), label: it.name(), sub: format!("{}{}", Self::stat_line(it), d.desc.t()), buttons: b });
                 }
             }
             Overlay::Sell => {
                 for (i, it) in h.pack.iter().enumerate() {
                     let p = self.sell_price(it);
                     rows.push(Row {
+                        icon: Some(*it),
                         label: it.name(),
                         sub: tr!("Worth {} gold in calmer times.", "Vale {} de oro en tiempos tranquilos.", it.base_value()),
                         buttons: vec![(tr!("Sell: {} gold", "Vender: {} oro", p), true, RowAct::Sell(i))],
@@ -1139,6 +1143,7 @@ impl Game {
                 }
                 if let Some(w) = h.weapon {
                     rows.push(Row {
+                        icon: Some(w),
                         label: tr!("{} (equipped)", "{} (equipada)", w.name()),
                         sub: tr!("Your weapon.", "Tu arma."),
                         buttons: vec![(tr!("Sell: {} gold", "Vender: {} oro", self.sell_price(&w)), true, RowAct::SellWeapon)],
@@ -1146,6 +1151,7 @@ impl Game {
                 }
                 if let Some(a) = h.armor {
                     rows.push(Row {
+                        icon: Some(a),
                         label: tr!("{} (equipped)", "{} (equipada)", a.name()),
                         sub: tr!("Your armour.", "Tu armadura."),
                         buttons: vec![(tr!("Sell: {} gold", "Vender: {} oro", self.sell_price(&a)), true, RowAct::SellArmor)],
@@ -1179,6 +1185,7 @@ impl Game {
                         _ => String::new(),
                     };
                     rows.push(Row {
+                        icon: Some(it),
                         label: it.name(),
                         sub: format!("{}{}{}", Self::stat_line(&it), worth, d.desc.t()),
                         buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", p), h.gold >= p && h.pack.len() < PACK_SIZE, RowAct::Buy(i))],
@@ -1201,13 +1208,15 @@ impl Game {
                                 tr!(" Bring Silver Ore to halve the price.", " Trae Mena de Plata para pagar la mitad.")
                             };
                             rows.push(Row {
+                                icon: Some(it),
                                 label: format!("{slot}: {}", it.name()),
                                 sub: format!("{}{}", tr!("Upgrade to +{} (max +{}): one more point.", "Mejorar a +{} (máx. +{}): un punto más.", it.lvl + 1, max_level(it.id)), tip),
                                 buttons: vec![(tr!("Upgrade: {} gold", "Mejorar: {} oro", c), h.gold >= c, act)],
                             });
                         }
-                        Some(it) => rows.push(Row { label: format!("{slot}: {}", it.name()), sub: tr!("Fully upgraded.", "Mejorado al máximo."), buttons: vec![] }),
+                        Some(it) => rows.push(Row { icon: Some(it), label: format!("{slot}: {}", it.name()), sub: tr!("Fully upgraded.", "Mejorado al máximo."), buttons: vec![] }),
                         None => rows.push(Row {
+                            icon: None,
                             label: tr!("{}: none", "{}: ninguna", slot),
                             sub: tr!("Buy one at the market first.", "Compra una en el mercado primero."),
                             buttons: vec![],
@@ -1218,6 +1227,7 @@ impl Game {
             Overlay::Chronicle => {
                 let w = &self.world;
                 rows.push(Row {
+                    icon: None,
                     label: tr!("The {} line, generation {}", "El linaje {}, generación {}", w.family, w.generation),
                     sub: tr!(
                         "Deepest descent: {}. Wealth earned: {} gold. Realms mapped: {}.",
@@ -1231,6 +1241,7 @@ impl Game {
                 for e in &w.events {
                     let d = world_event(e.kind);
                     rows.push(Row {
+                        icon: None,
                         label: d.name.t().into(),
                         sub: tr!("{} ({} more generations)", "{} ({} generaciones más)", d.announce.t(), e.gens_left),
                         buttons: vec![],
@@ -1239,6 +1250,7 @@ impl Game {
                 for r in &w.resources {
                     if r.regrow_in > 0 {
                         rows.push(Row {
+                            icon: None,
                             label: tr!("{}: depleted", "{}: agotado", resource_name(&r.id)),
                             sub: tr!(
                                 "Stripped by {} in generation {}. Regrows in {} generations.",
@@ -1252,12 +1264,13 @@ impl Game {
                     }
                 }
                 for line in w.chronicle.iter().rev().take(30) {
-                    rows.push(Row { label: pick(line).to_string(), sub: String::new(), buttons: vec![] });
+                    rows.push(Row { icon: None, label: pick(line).to_string(), sub: String::new(), buttons: vec![] });
                 }
             }
             Overlay::Tree => {
                 let w = &self.world;
                 rows.push(Row {
+                    icon: None,
                     label: tr!("The {} family tree", "Árbol familiar de los {}", w.family),
                     sub: tr!("{} generations. Each head of the family, from the founder down.", "{} generaciones. Cada cabeza de familia, desde el fundador.", w.generation),
                     buttons: vec![],
@@ -1273,6 +1286,7 @@ impl Game {
                         Fate::Freed => tr!("put to rest by kin", "liberado por su familia"),
                     };
                     rows.push(Row {
+                        icon: None,
                         label: tr!("Gen {}  {}", "Gen {}  {}", a.generation, a.name),
                         sub: tr!(
                             "{}. {} at {}, depth {}. Now {}.",
@@ -1288,16 +1302,17 @@ impl Game {
                 }
                 if let Some(h) = &self.hero {
                     rows.push(Row {
+                        icon: None,
                         label: tr!("Gen {}  {} (you)", "Gen {}  {} (tú)", w.generation, h.name),
                         sub: tr!("{}. Age {}.", "{}. Edad {}.", capitalize(pick(&h.relation)), h.age),
                         buttons: vec![],
                     });
                     if let Some(s) = &w.spouse {
-                        rows.push(Row { label: format!("   + {s}"), sub: tr!("Spouse", "Cónyuge"), buttons: vec![] });
+                        rows.push(Row { icon: None, label: format!("   + {s}"), sub: tr!("Spouse", "Cónyuge"), buttons: vec![] });
                     }
                     for c in &w.children {
                         let rel = if c.female { tr!("Daughter", "Hija") } else { tr!("Son", "Hijo") };
-                        rows.push(Row { label: format!("   > {}", c.name), sub: format!("{rel}. {}: {}", c.talent.name(), c.talent.desc()), buttons: vec![] });
+                        rows.push(Row { icon: None, label: format!("   > {}", c.name), sub: format!("{rel}. {}: {}", c.talent.name(), c.talent.desc()), buttons: vec![] });
                     }
                 }
             }

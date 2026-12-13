@@ -257,11 +257,12 @@ impl Game {
         let home = self.world.home;
         match home_cost(home) {
             Some(c) => rows.push(Row {
+                icon: None,
                 label: tr!("Home: {} -> {}", "Hogar: {} -> {}", home_name(home), home_name(home + 1)),
                 sub: home_perk(home + 1).to_string(),
                 buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", c), gold >= c, RowAct::BuyHome)],
             }),
-            None => rows.push(Row { label: tr!("Home: {}", "Hogar: {}", home_name(home)), sub: home_perk(home).to_string(), buttons: vec![] }),
+            None => rows.push(Row { icon: None, label: tr!("Home: {}", "Hogar: {}", home_name(home)), sub: home_perk(home).to_string(), buttons: vec![] }),
         }
         for (i, f) in ALL_FURN.iter().enumerate() {
             let d = furn(*f);
@@ -273,12 +274,13 @@ impl Game {
             } else {
                 (d.name.t().to_string(), vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyFurn(i))])
             };
-            rows.push(Row { label, sub: d.perk.t().to_string(), buttons });
+            rows.push(Row { icon: None, label, sub: d.perk.t().to_string(), buttons });
         }
         for (i, b) in ALL_BIZ.iter().enumerate() {
             let d = biz(*b);
             let owned = self.world.has_biz(*b);
             rows.push(Row {
+                icon: None,
                 label: if owned { tr!("{} (yours)", "{} (tuya)", d.name.t()) } else { d.name.t().to_string() },
                 sub: tr!("{} +{} gold a year.", "{} +{} de oro al año.", d.perk.t(), d.income),
                 buttons: if owned { vec![] } else { vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyBiz(i))] },

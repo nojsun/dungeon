@@ -54,6 +54,12 @@ pub struct Ui {
     card_time: f32,
     actions: Vec<UiAction>,
     tree: tree::TreeState,
+    icons: Vec<Texture2D>,
+}
+
+/// Side of an inventory slot: the 16px icon at a whole-number scale plus a frame.
+fn icon_slot(u: f32) -> f32 {
+    16.0 * (1.5 * u).round().max(2.0) + px(u) * 2.0
 }
 
 fn intent_icon(k: crate::data::AtkKind) -> (&'static [&'static str; 7], Color) {
@@ -159,7 +165,7 @@ impl Ui {
         let mut bold = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/PixelifySans-700.ttf")).expect("font");
         font.set_filter(FilterMode::Nearest);
         bold.set_filter(FilterMode::Nearest);
-        Ui { font, bold, press: None, dragged: false, last_mouse: Vec2::ZERO, scroll: 0.0, last_card: u64::MAX, card_time: 0.0, actions: vec![], tree: Default::default() }
+        Ui { font, bold, press: None, dragged: false, last_mouse: Vec2::ZERO, scroll: 0.0, last_card: u64::MAX, card_time: 0.0, actions: vec![], tree: Default::default(), icons: crate::icons::textures() }
     }
 
     fn size(u: f32, base: f32) -> u16 {
@@ -333,6 +339,25 @@ impl Ui {
         }
         let col = if c.shown.len() == 1 { intent_icon(c.shown[0]).1 } else { CREAM };
         self.text_sh(&label, x - k + 4.0 * u, r.y + r.h / 2.0 + size as f32 * 0.35, size, col, true, u);
+    }
+
+    /// A framed inventory slot with the item's pixel icon (and its upgrade level).
+    fn item_slot(&self, r: Rect, it: crate::data::Item, u: f32) {
+        let t = px(u) * 0.5;
+        draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.42, 0.38, 0.55, 1.0));
+        draw_rectangle(r.x + t, r.y + t, r.w - t * 2.0, r.h - t * 2.0, Color::new(0.20, 0.15, 0.24, 1.0));
+        draw_rectangle(r.x + t, r.y + r.h - t * 2.0, r.w - t * 2.0, t, Color::new(0.14, 0.10, 0.17, 1.0));
+        let k = ((r.w - t * 4.0) / 16.0).floor().max(1.0);
+        let s = 16.0 * k;
+        if let Some(tex) = self.icons.get(it.id as usize) {
+            draw_texture_ex(tex, (r.x + (r.w - s) / 2.0).round(), (r.y + (r.h - s) / 2.0).round(), WHITE, DrawTextureParams { dest_size: Some(vec2(s, s)), ..Default::default() });
+        }
+        if it.lvl > 0 {
+            let ls = Self::size(u, 9.0);
+            let lbl = format!("+{}", it.lvl);
+            let w = self.width(&lbl, ls, true);
+            self.text_sh(&lbl, r.x + r.w - w - t * 2.0, r.y + r.h - t * 2.0, ls, GOLD, true, u);
+        }
     }
 
     /// Speaker toggle in the corner of the view: music and effects, effects only, muted.
@@ -638,10 +663,11 @@ impl Ui {
         let mut prepared = vec![];
         for row in &rows {
             let bw: f32 = row.buttons.iter().map(|b| self.width(&b.0, bs, true) + pad * 3.0 + pad * 0.5).sum();
-            let tw = list.w - bw - pad * 1.5;
+            let slot = if row.icon.is_some() { icon_slot(u) + pad * 0.6 } else { 0.0 };
+            let tw = list.w - bw - pad * 1.5 - slot;
             let label = self.wrap(&row.label, ls, tw, true);
             let sub = if row.sub.is_empty() { vec![] } else { self.wrap(&row.sub, ss, tw, false) };
-            let h = (label.len() as f32 * ls as f32 * 1.25 + sub.len() as f32 * ss as f32 * 1.25 + pad).max(bs as f32 * 2.6);
+            let h = (label.len() as f32 * ls as f32 * 1.25 + sub.len() as f32 * ss as f32 * 1.25 + pad).max(bs as f32 * 2.6).max(slot + pad * 0.4);
             content += h + pad * 0.5;
             heights.push(h);
             prepared.push((label, sub));
@@ -663,12 +689,19 @@ impl Ui {
                 draw_rectangle(r.x + t * 0.5, r.y + t * 0.5, r.w - t, t * 0.5, Color::new(0.55, 0.39, 0.24, 1.0));
                 let (label, sub) = &prepared[i];
                 let mut ty = ry + pad * 0.5 + ls as f32 * 0.95;
+                let mut tx = r.x + pad * 0.8;
+                if let Some(it) = row.icon {
+                    let sz = icon_slot(u);
+                    let sr = Rect::new(r.x + pad * 0.5, ry + (h - sz) / 2.0, sz, sz);
+                    self.item_slot(sr, it, u);
+                    tx += sz + pad * 0.6;
+                }
                 for line in label {
-                    self.text(line, r.x + pad * 0.8, ty, ls, INK, true);
+                    self.text(line, tx, ty, ls, INK, true);
                     ty += ls as f32 * 1.25;
                 }
                 for line in sub {
-                    self.text(line, r.x + pad * 0.8, ty - ls as f32 * 0.2, ss, INK_DIM, false);
+                    self.text(line, tx, ty - ls as f32 * 0.2, ss, INK_DIM, false);
                     ty += ss as f32 * 1.25;
                 }
                 let mut bx = r.x + r.w - pad * 0.6;
