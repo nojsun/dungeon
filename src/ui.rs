@@ -26,7 +26,8 @@ pub fn layout() -> Layout {
     // phones in portrait get slightly larger text: the card has the room
     let u = (w.min(h) / if landscape { 360.0 } else { 320.0 }).max(1.0);
     let (view, panel) = if landscape {
-        let pw = (w * 0.42).clamp(300.0 * u, w * 0.6);
+        // max then min (not clamp): on short wide windows 300u can exceed 60% of the width
+        let pw = (w * 0.42).max(300.0 * u).min(w * 0.6);
         (Rect::new(0.0, 0.0, w - pw, h), Rect::new(w - pw, 0.0, pw, h))
     } else {
         let vh = (h * 0.40).round();

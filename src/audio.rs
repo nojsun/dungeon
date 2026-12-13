@@ -46,6 +46,7 @@ pub const SOUND_KEY: &str = "lineage_below_sound";
 #[derive(Clone, Copy, PartialEq)]
 enum Wave {
     Sine,
+    #[allow(dead_code)]
     Tri,
     Square,
     Saw,
@@ -54,6 +55,8 @@ enum Wave {
     Pluck,
     /// Inharmonic partials: bells and struck metal.
     Bell,
+    /// Two slightly detuned saws with delayed vibrato, low-passed: a bowed string section.
+    Bowed,
 }
 
 #[derive(Clone, Copy)]
@@ -86,7 +89,7 @@ struct Music {
     timer: f32,
     degree: i32,
     beat_n: u32,
-    drone_phase: [f32; 2],
+    drone_phase: [f32; 4],
     drone_lp: f32,
     lfo: f32,
 }
@@ -113,6 +116,8 @@ struct MoodDef {
     drone_vol: f32,
     drone_cut: f32,
     kick: bool,
+    /// Chance that a beat also gets a plucked note (pizzicato / harp) under the bowed line.
+    pluck: f32,
 }
 
 const DORIAN: &[i32] = &[0, 2, 3, 5, 7, 9, 10];
@@ -123,16 +128,19 @@ const AEOL: &[i32] = &[0, 2, 3, 5, 7, 8, 10];
 const HARM: &[i32] = &[0, 2, 3, 5, 7, 8, 11];
 
 fn mood_def(m: Mood) -> MoodDef {
+    use Wave::*;
+    // Slow, ambient string writing: long bowed notes over a string-section pad, with the odd
+    // plucked note. Only combat keeps a pulse (short spiccato strokes and a low drum).
     match m {
-        Mood::Title => MoodDef { root: 146.8, scale: DORIAN, beat: 0.75, density: 0.55, wave: Wave::Pluck, octave: 1, note_len: 2.2, drone: Wave::Tri, drone_vol: 0.10, drone_cut: 0.05, kick: false },
-        Mood::Village => MoodDef { root: 196.0, scale: MIXO, beat: 0.38, density: 0.6, wave: Wave::Pluck, octave: 1, note_len: 1.1, drone: Wave::Tri, drone_vol: 0.07, drone_cut: 0.04, kick: false },
-        Mood::Crypt => MoodDef { root: 82.4, scale: PHRYG, beat: 1.0, density: 0.45, wave: Wave::Bell, octave: 2, note_len: 3.0, drone: Wave::Saw, drone_vol: 0.10, drone_cut: 0.02, kick: false },
-        Mood::Grotto => MoodDef { root: 174.6, scale: LYDIAN, beat: 0.55, density: 0.5, wave: Wave::Sine, octave: 2, note_len: 1.8, drone: Wave::Tri, drone_vol: 0.09, drone_cut: 0.06, kick: false },
-        Mood::Vault => MoodDef { root: 65.4, scale: AEOL, beat: 1.3, density: 0.4, wave: Wave::Sine, octave: 2, note_len: 3.2, drone: Wave::Sine, drone_vol: 0.12, drone_cut: 0.08, kick: false },
-        Mood::Frost => MoodDef { root: 220.0, scale: LYDIAN, beat: 0.9, density: 0.4, wave: Wave::Bell, octave: 2, note_len: 3.4, drone: Wave::Sine, drone_vol: 0.08, drone_cut: 0.10, kick: false },
-        Mood::Forge => MoodDef { root: 55.0, scale: PHRYG, beat: 0.6, density: 0.5, wave: Wave::Pluck, octave: 1, note_len: 1.2, drone: Wave::Saw, drone_vol: 0.12, drone_cut: 0.02, kick: true },
-        Mood::Temple => MoodDef { root: 130.8, scale: DORIAN, beat: 0.45, density: 0.55, wave: Wave::Pluck, octave: 1, note_len: 1.4, drone: Wave::Tri, drone_vol: 0.09, drone_cut: 0.05, kick: false },
-        Mood::Combat => MoodDef { root: 110.0, scale: HARM, beat: 0.24, density: 0.8, wave: Wave::Square, octave: 0, note_len: 0.35, drone: Wave::Saw, drone_vol: 0.08, drone_cut: 0.03, kick: true },
+        Mood::Title => MoodDef { root: 146.8, scale: DORIAN, beat: 1.6, density: 0.5, wave: Bowed, octave: 1, note_len: 4.5, drone: Saw, drone_vol: 0.09, drone_cut: 0.025, kick: false, pluck: 0.15 },
+        Mood::Village => MoodDef { root: 196.0, scale: MIXO, beat: 0.9, density: 0.55, wave: Bowed, octave: 1, note_len: 2.4, drone: Saw, drone_vol: 0.06, drone_cut: 0.03, kick: false, pluck: 0.5 },
+        Mood::Crypt => MoodDef { root: 82.4, scale: PHRYG, beat: 2.0, density: 0.45, wave: Bowed, octave: 2, note_len: 5.0, drone: Saw, drone_vol: 0.10, drone_cut: 0.018, kick: false, pluck: 0.08 },
+        Mood::Grotto => MoodDef { root: 174.6, scale: LYDIAN, beat: 1.5, density: 0.45, wave: Bowed, octave: 1, note_len: 4.0, drone: Saw, drone_vol: 0.08, drone_cut: 0.03, kick: false, pluck: 0.35 },
+        Mood::Vault => MoodDef { root: 65.4, scale: AEOL, beat: 2.2, density: 0.4, wave: Bowed, octave: 2, note_len: 5.5, drone: Saw, drone_vol: 0.11, drone_cut: 0.015, kick: false, pluck: 0.05 },
+        Mood::Frost => MoodDef { root: 220.0, scale: LYDIAN, beat: 1.8, density: 0.4, wave: Bowed, octave: 1, note_len: 5.0, drone: Saw, drone_vol: 0.07, drone_cut: 0.03, kick: false, pluck: 0.2 },
+        Mood::Forge => MoodDef { root: 55.0, scale: PHRYG, beat: 1.2, density: 0.5, wave: Bowed, octave: 2, note_len: 2.8, drone: Saw, drone_vol: 0.11, drone_cut: 0.02, kick: true, pluck: 0.1 },
+        Mood::Temple => MoodDef { root: 130.8, scale: DORIAN, beat: 1.1, density: 0.5, wave: Bowed, octave: 1, note_len: 3.2, drone: Saw, drone_vol: 0.08, drone_cut: 0.025, kick: false, pluck: 0.45 },
+        Mood::Combat => MoodDef { root: 110.0, scale: HARM, beat: 0.24, density: 0.8, wave: Bowed, octave: 1, note_len: 0.3, drone: Saw, drone_vol: 0.08, drone_cut: 0.03, kick: true, pluck: 0.0 },
     }
 }
 
@@ -141,7 +149,7 @@ impl Synth {
         Synth {
             sr,
             voices: Vec::with_capacity(32),
-            music: Music { mood: Mood::Title, next: Mood::Title, gain: 0.0, timer: 0.5, degree: 0, beat_n: 0, drone_phase: [0.0; 2], drone_lp: 0.0, lfo: 0.0 },
+            music: Music { mood: Mood::Title, next: Mood::Title, gain: 0.0, timer: 0.5, degree: 0, beat_n: 0, drone_phase: [0.0; 4], drone_lp: 0.0, lfo: 0.0 },
             seed: 0x9E37_79B9,
             echo: vec![0.0; (sr * 0.29) as usize],
             echo_pos: 0,
@@ -303,16 +311,33 @@ impl Synth {
         let oct = deg.div_euclid(n);
         let semis = d.scale[deg.rem_euclid(n) as usize] + 12 * (oct + d.octave);
         let f = d.root * 2f32.powf(semis as f32 / 12.0);
-        let vol = match d.wave {
-            Wave::Square => 0.07,
-            Wave::Bell => 0.12,
-            _ => 0.16,
-        };
-        let lp = if d.wave == Wave::Square { 0.18 } else { 1.0 };
-        self.voice(d.wave, f, 1.0, 0.0, d.note_len, 0.004, 2.0, vol, lp, true);
-        // now and then a fifth below
-        if self.rand() < 0.2 {
-            self.voice(d.wave, f * 0.6674, 1.0, 0.0, d.note_len, 0.004, 2.0, vol * 0.6, lp, true);
+        let combat = self.music.mood == Mood::Combat;
+        // bowed line: a slow swell, held, then let go; in combat short spiccato strokes
+        let attack = if combat { 0.015 } else { (d.note_len * 0.3).min(0.9) };
+        let curve = if combat { 1.5 } else { 0.6 };
+        let lp = (900.0 / f).clamp(0.08, 0.35) * if combat { 1.4 } else { 1.0 };
+        let vol = if combat { 0.09 } else { 0.17 };
+        self.voice(d.wave, f, 1.0, 0.0, d.note_len, attack, curve, vol, lp.min(0.5), true);
+        // now and then a second voice a third or sixth below
+        if !combat && self.rand() < 0.25 {
+            let below = if self.rand() < 0.5 { 0.8409 } else { 0.5946 };
+            self.voice(Wave::Bowed, f * below, 1.0, 0.15, d.note_len, attack, curve, vol * 0.6, lp, true);
+        }
+        // pizzicato / harp
+        if self.rand() < d.pluck {
+            let up = [1.0, 1.4983, 2.0][(self.rand() * 3.0) as usize % 3];
+            let delay = d.beat * 0.5;
+            self.voice(Wave::Pluck, f * up, 1.0, delay, 1.0, 0.003, 3.0, 0.09, 0.6, true);
+        }
+        // every few beats a soft chord swells under everything
+        if !combat && beat % 6 == 0 {
+            let chord_root = [0, 3, 4, 5][(self.rand() * 4.0) as usize % 4];
+            for (i, k) in [0, 2, 4].iter().enumerate() {
+                let dg: i32 = chord_root + k;
+                let semis = d.scale[dg.rem_euclid(n) as usize] + 12 * (dg.div_euclid(n) + d.octave - 1);
+                let cf = d.root * 2f32.powf(semis as f32 / 12.0);
+                self.voice(Wave::Bowed, cf, 1.0, i as f32 * 0.2, d.note_len * 1.8, 1.6, 0.7, 0.07, (600.0 / cf).clamp(0.06, 0.25), true);
+            }
         }
         // water drips in the Vault, distant chimes in the Grotto
         if self.music.mood == Mood::Vault && self.rand() < 0.3 {
@@ -340,10 +365,11 @@ impl Synth {
                     self.music.lfo = (self.music.lfo + 0.07 * inv) % 1.0;
                     let breathe = 0.75 + 0.25 * (self.music.lfo * std::f32::consts::TAU).sin();
                     let mut s = 0.0;
-                    for (k, mul) in [(0, 0.5f32), (1, 0.7492)].iter() {
+                    // a low string section: root and fifth, each two slightly detuned bows
+                    for (k, mul, g) in [(0, 0.5f32, 1.0f32), (1, 0.5022, 0.8), (2, 0.7492, 0.55), (3, 0.7515, 0.45)].iter() {
                         let p = &mut self.music.drone_phase[*k];
                         *p = (*p + d.root * mul * inv) % 1.0;
-                        s += osc(d.drone, *p, 0.0) * if *k == 0 { 1.0 } else { 0.6 };
+                        s += osc(d.drone, *p, 0.0) * g * 0.85;
                     }
                     let cut = d.drone_cut * (0.6 + 0.8 * breathe);
                     self.music.drone_lp += (s - self.music.drone_lp) * cut;
@@ -383,6 +409,15 @@ impl Synth {
                             v.phase3 = (v.phase3 + v.freq * 5.40 * inv) % 1.0;
                             let x = v.t as f32 * inv;
                             sin1(v.phase) + 0.5 * sin1(v.phase2) * (-x * 3.0).exp() + 0.3 * sin1(v.phase3) * (-x * 8.0).exp()
+                        }
+                        Wave::Bowed => {
+                            // vibrato fades in after the bow settles
+                            let x = v.t as f32 * inv;
+                            v.phase3 = (v.phase3 + 5.2 * inv) % 1.0;
+                            let vib = 0.006 * sin1(v.phase3) * (x * 2.0).min(1.0);
+                            v.phase = (v.phase + v.freq * vib * inv).rem_euclid(1.0);
+                            v.phase2 = (v.phase2 + v.freq * (1.0045 + vib) * inv) % 1.0;
+                            (v.phase * 2.0 - 1.0) * 0.45 + (v.phase2 * 2.0 - 1.0) * 0.45 + 0.35 * sin1(v.phase)
                         }
                         w => osc(w, v.phase, 0.0),
                     };
@@ -432,7 +467,7 @@ fn sin1(p: f32) -> f32 {
 #[inline]
 fn osc(w: Wave, p: f32, _x: f32) -> f32 {
     match w {
-        Wave::Sine | Wave::Pluck | Wave::Bell => sin1(p),
+        Wave::Sine | Wave::Pluck | Wave::Bell | Wave::Bowed => sin1(p),
         Wave::Tri => 1.0 - 4.0 * (p - 0.5).abs(),
         Wave::Square => {
             if p < 0.5 {

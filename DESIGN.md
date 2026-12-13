@@ -89,7 +89,7 @@ filtered noise with one echo line.
 
 - **Music** is generative and never loops: a breathing drone on root and fifth plus a wandering
   melody in a mode per place. Title (D dorian harp), village (G mixolydian lute), Ashen Crypts
-  (E phrygian bells), Glowcap Grotto (F lydian glass), Drowned Vault (C aeolian, deep, water
+  (E phrygian), Glowcap Grotto (F lydian), Drowned Vault (C aeolian, deep, water
   drips), combat (A harmonic minor, square bass and a kick). Moods crossfade.
 - **Effects**: card turns, taps, hits, hurts, blocks, dodges, coins, eating, pickups, creaking
   doors, footsteps down stairs, spores, the smith's anvil, victory, a death toll and the
