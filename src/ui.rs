@@ -9,6 +9,7 @@ use crate::tr;
 use macroquad::prelude::*;
 
 mod map;
+mod rename;
 mod tree;
 
 pub struct Layout {
@@ -42,6 +43,9 @@ enum UiAction {
     Row(RowAct),
     Overlay(Overlay),
     Leave,
+    Text(String),
+    RenameRandom,
+    RenameSave,
 }
 
 pub struct Ui {
@@ -267,7 +271,12 @@ impl Ui {
         if is_mouse_button_released(MouseButton::Left) {
             self.press = None;
         }
-        if is_key_pressed(KeyCode::M) {
+        let typing = g.overlay == Overlay::Rename;
+        if !typing {
+            // macroquad keeps typed characters queued until read: drop them outside the name page
+            while get_char_pressed().is_some() {}
+        }
+        if is_key_pressed(KeyCode::M) && !typing {
             crate::audio::cycle_mode();
         }
 
@@ -281,10 +290,10 @@ impl Ui {
         } else if is_key_pressed(KeyCode::Escape) {
             self.actions.push(UiAction::Overlay(Overlay::None));
         }
-        if is_key_pressed(KeyCode::N) && g.hero.is_some() && g.combat.is_none() {
+        if is_key_pressed(KeyCode::N) && !typing && g.hero.is_some() && g.combat.is_none() {
             self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Map { Overlay::None } else { Overlay::Map }));
         }
-        if is_key_pressed(KeyCode::I) && g.hero.is_some() && g.combat.is_none() {
+        if is_key_pressed(KeyCode::I) && !typing && g.hero.is_some() && g.combat.is_none() {
             self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Pack { Overlay::None } else { Overlay::Pack }));
         }
 
@@ -294,6 +303,12 @@ impl Ui {
                 UiAction::Row(r) => {
                     crate::audio::play(crate::audio::Sfx::Tap);
                     g.row_act(r)
+                }
+                UiAction::Overlay(Overlay::None) if g.overlay == Overlay::Rename => {
+                    // closing the name page goes back to where it was opened from
+                    crate::audio::play(crate::audio::Sfx::Tap);
+                    g.rename_cancel();
+                    g.notice.clear();
                 }
                 UiAction::Overlay(o) => {
                     crate::audio::play(crate::audio::Sfx::Tap);
@@ -314,6 +329,18 @@ impl Ui {
                     self.scroll = 0.0;
                 }
                 UiAction::Leave => g.leave_prompt(),
+                UiAction::Text(t) => {
+                    g.rename_text = t.chars().take(crate::naming::NAME_MAX).collect();
+                    g.notice.clear();
+                }
+                UiAction::RenameRandom => {
+                    crate::audio::play(crate::audio::Sfx::Tap);
+                    g.rename_random();
+                }
+                UiAction::RenameSave => {
+                    crate::audio::play(crate::audio::Sfx::Tap);
+                    g.rename_commit();
+                }
             }
         }
     }
@@ -623,6 +650,7 @@ impl Ui {
                 (Overlay::Look, tr!("Looks", "Aspecto")),
             ],
             Overlay::Map => vec![(Overlay::Map, tr!("Family map", "Mapa familiar"))],
+            Overlay::Rename => vec![(Overlay::Rename, tr!("Name", "Nombre"))],
             Overlay::None => vec![],
         };
         let ts = Self::size(u, 11.0);
@@ -661,6 +689,10 @@ impl Ui {
         }
         if g.overlay == Overlay::Map {
             self.map_view(g, l, m);
+            return;
+        }
+        if g.overlay == Overlay::Rename {
+            self.rename_view(g, l);
             return;
         }
         page(l.panel, u);

@@ -416,6 +416,12 @@ impl Game {
         let gold = self.hero.as_ref().map(|h| h.gold).unwrap_or(0);
         let mut rows = vec![];
         let home = self.world.home;
+        rows.push(Row {
+            icon: None,
+            label: tr!("Dynasty: the {} family", "Dinastía: la familia {}", self.world.family),
+            sub: tr!("Change the name your line carries from now on.", "Cambia el nombre que tu linaje llevará desde ahora."),
+            buttons: vec![(tr!("Rename", "Renombrar"), true, RowAct::Rename(crate::naming::RenameTarget::Family))],
+        });
         match home_cost(home) {
             Some(c) => rows.push(Row {
                 icon: None,

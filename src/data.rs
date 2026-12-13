@@ -134,20 +134,45 @@ pub fn item(id: ItemId) -> ItemDef {
 pub struct Item {
     pub id: ItemId,
     pub lvl: u8,
+    /// A name the family gave this piece: index + 1 into `World::nicknames` (0 = none).
+    #[nserde(default)]
+    pub nick: u16,
+}
+
+thread_local! {
+    static NICKS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Mirror the world's item names so `Item::name` can show them without a world reference.
+pub fn set_nicknames(names: &[String]) {
+    NICKS.with(|n| {
+        let mut n = n.borrow_mut();
+        if n.as_slice() != names {
+            *n = names.to_vec();
+        }
+    });
 }
 
 impl Item {
     pub fn new(id: ItemId) -> Self {
-        Item { id, lvl: 0 }
+        Item { id, lvl: 0, nick: 0 }
+    }
+
+    /// The family's name for this piece, if it has one.
+    pub fn nickname(&self) -> Option<String> {
+        if self.nick == 0 {
+            return None;
+        }
+        NICKS.with(|n| n.borrow().get(self.nick as usize - 1).filter(|s| !s.is_empty()).cloned())
     }
     pub fn def(&self) -> ItemDef {
         item(self.id)
     }
     pub fn name(&self) -> String {
-        if self.lvl > 0 {
-            format!("{} +{}", item(self.id).name.t(), self.lvl)
-        } else {
-            item(self.id).name.t().to_string()
+        let base = if self.lvl > 0 { format!("{} +{}", item(self.id).name.t(), self.lvl) } else { item(self.id).name.t().to_string() };
+        match self.nickname() {
+            Some(n) => format!("{n} ({base})"),
+            None => base,
         }
     }
     pub fn attack(&self) -> i32 {

@@ -22,6 +22,14 @@ miniquad_add_plugin({
         importObject.env.lb_store_get = function (kp, kl, buf) {
             if (pending) { new Uint8Array(wasm_memory.buffer, buf, pending.length).set(pending); pending = null; }
         };
+        // a native text prompt: the simplest way to get a phone's keyboard up over a canvas
+        importObject.env.lb_prompt = function (tp, tl, vp, vl) {
+            var r = null;
+            try { r = window.prompt(str(tp, tl), str(vp, vl)); } catch (e) { }
+            if (r === null) { pending = null; return -1; }
+            pending = enc.encode(r);
+            return pending.length;
+        };
         importObject.env.lb_store_remove = function (kp, kl) {
             try { window.localStorage.removeItem(str(kp, kl)); } catch (e) { }
         };

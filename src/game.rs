@@ -116,6 +116,8 @@ pub enum Overlay {
     Shops,
     /// The family's dungeon map.
     Map,
+    /// Typing a new name for the family or a piece of gear.
+    Rename,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,6 +141,7 @@ pub enum RowAct {
     ShopPrice(usize, bool),
     ShopUpgrade(usize),
     ShopHire(usize),
+    Rename(crate::naming::RenameTarget),
 }
 
 pub struct Row {
@@ -203,6 +206,9 @@ pub struct Game {
     pub(crate) cause: String,
     pub(crate) last_room: u8,
     pub(crate) notes: Vec<String>,
+    /// What the rename page is naming, and the text typed so far.
+    pub rename: Option<crate::naming::RenameTarget>,
+    pub rename_text: String,
 }
 
 pub fn blank_card() -> Card {
@@ -242,7 +248,10 @@ impl Game {
             cause: String::new(),
             last_room: 255,
             notes: vec![],
+            rename: None,
+            rename_text: String::new(),
         };
+        set_nicknames(&g.world.nicknames);
         if let Some(h) = g.hero.as_mut() {
             if !h.look.set {
                 h.look = Appearance::from_seed(h.name.bytes().fold(7u64, |a, b| a.wrapping_mul(31) ^ b as u64), h.female);
@@ -259,6 +268,7 @@ impl Game {
     }
 
     pub fn save(&self) {
+        set_nicknames(&self.world.nicknames);
         Save { version: SAVE_VERSION, world: self.world.clone(), hero: self.hero.clone() }.store();
     }
 
@@ -1212,14 +1222,15 @@ impl Game {
         let mut rows = vec![];
         match self.overlay {
             Overlay::Pack => {
-                let slots = [(tr!("Weapon", "Arma"), h.weapon), (tr!("Armour", "Armadura"), h.armor)];
-                for (slot, it) in slots {
+                use crate::naming::RenameTarget;
+                let slots = [(tr!("Weapon", "Arma"), h.weapon, RenameTarget::Weapon), (tr!("Armour", "Armadura"), h.armor, RenameTarget::Armor)];
+                for (slot, it, target) in slots {
                     if let Some(it) = it {
                         rows.push(Row {
                             icon: Some(it),
                             label: format!("{slot}: {}", it.name()),
                             sub: format!("{}{}", Self::stat_line(&it), it.def().desc.t()),
-                            buttons: vec![],
+                            buttons: vec![(tr!("Name", "Nombrar"), true, RowAct::Rename(target))],
                         });
                     }
                 }
@@ -1229,7 +1240,10 @@ impl Game {
                     match d.kind {
                         Kind::Food | Kind::Herb => b.push((tr!("Eat", "Comer"), true, RowAct::Use(i))),
                         Kind::Potion => b.push((tr!("Drink", "Beber"), true, RowAct::Use(i))),
-                        Kind::Weapon | Kind::Armor => b.push((tr!("Equip", "Equipar"), true, RowAct::Equip(i))),
+                        Kind::Weapon | Kind::Armor => {
+                            b.push((tr!("Equip", "Equipar"), true, RowAct::Equip(i)));
+                            b.push((tr!("Name", "Nombrar"), true, RowAct::Rename(RenameTarget::Pack(i))));
+                        }
                         _ => {}
                     }
                     b.push((tr!("Drop", "Tirar"), true, RowAct::Drop(i)));
@@ -1423,7 +1437,7 @@ impl Game {
             }
             Overlay::Estate => rows = self.estate_rows(),
             Overlay::Shops => rows = self.shop_rows(),
-            Overlay::Map => {}
+            Overlay::Map | Overlay::Rename => {}
             Overlay::Look => {
                 let look = h.look;
                 for (i, (part, opts)) in LOOK_PARTS.iter().enumerate() {
@@ -1446,6 +1460,7 @@ impl Game {
         self.notice.clear();
         match act {
             RowAct::BuyHome | RowAct::BuyBiz(_) | RowAct::BuyFurn(_) => self.estate_act(act),
+            RowAct::Rename(t) => self.open_rename(t),
             RowAct::ShopWork(_) | RowAct::ShopPrice(..) | RowAct::ShopUpgrade(_) | RowAct::ShopHire(_) => self.shop_act(act),
             RowAct::Look(part, fwd) => {
                 let n = LOOK_PARTS[part].1.len() as u8;
@@ -2161,6 +2176,40 @@ mod tests {
         assert!(g.recover_sketch(n).is_some());
         assert_eq!(g.h().sketch_deep, 9);
         assert!(g.world.ancestors[n].sketch.is_empty());
+    }
+
+    #[test]
+    fn renaming_family_and_weapons() {
+        use crate::naming::RenameTarget;
+        let mut g = sample_family();
+        let old = g.world.family.clone();
+        let first = g.h().first_name().to_string();
+        g.open_rename(RenameTarget::Family);
+        g.rename_text = "  von   Glut ".into();
+        assert!(g.rename_commit());
+        assert_eq!(g.world.family, "von Glut");
+        assert_eq!(g.h().name, format!("{first} von Glut"));
+        assert!(g.world.chronicle.iter().any(|l| l.contains(&old)));
+        g.h().weapon = Some(Item::new(ItemId::IronSword));
+        g.open_rename(RenameTarget::Weapon);
+        g.rename_text = "Grimfang".into();
+        assert!(g.rename_commit());
+        let w = g.h().weapon.unwrap();
+        assert!(w.name().starts_with("Grimfang ("));
+        // renaming again reuses the slot; clearing removes the name
+        g.open_rename(RenameTarget::Weapon);
+        assert_eq!(g.rename_text, "Grimfang");
+        g.rename_text = "Oathkeeper".into();
+        g.rename_commit();
+        assert_eq!(g.world.nicknames.len(), 1);
+        g.open_rename(RenameTarget::Weapon);
+        g.rename_text.clear();
+        g.rename_commit();
+        assert_eq!(g.h().weapon.unwrap().nick, 0);
+        // a one-letter family name is refused
+        g.open_rename(RenameTarget::Family);
+        g.rename_text = "X".into();
+        assert!(!g.rename_commit());
     }
 
     #[test]

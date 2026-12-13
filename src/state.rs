@@ -126,6 +126,9 @@ pub struct World {
     pub map_by: String,
     #[nserde(default)]
     pub map_gen: u32,
+    /// Names given to weapons and armour (see `Item::nick`).
+    #[nserde(default)]
+    pub nicknames: Vec<String>,
 }
 
 /// A family business as it is run: size, workers, pricing and unsold goods.
@@ -296,6 +299,7 @@ impl World {
             map_deep: 0,
             map_by: String::new(),
             map_gen: 0,
+            nicknames: vec![],
         }
     }
 

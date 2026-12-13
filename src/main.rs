@@ -6,6 +6,7 @@ mod estate;
 mod game;
 mod i18n;
 mod maps;
+mod naming;
 mod icons;
 mod render;
 mod rng;

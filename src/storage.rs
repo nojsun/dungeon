@@ -8,6 +8,20 @@ mod imp {
         fn lb_store_len(kp: *const u8, kl: u32) -> i32;
         fn lb_store_get(kp: *const u8, kl: u32, buf: *mut u8);
         fn lb_store_remove(kp: *const u8, kl: u32);
+        fn lb_prompt(tp: *const u8, tl: u32, vp: *const u8, vl: u32) -> i32;
+    }
+
+    /// Ask for a line of text with the browser's own prompt (brings up phone keyboards).
+    pub fn prompt(title: &str, value: &str) -> Option<String> {
+        unsafe {
+            let n = lb_prompt(title.as_ptr(), title.len() as u32, value.as_ptr(), value.len() as u32);
+            if n < 0 {
+                return None;
+            }
+            let mut buf = vec![0u8; n as usize];
+            lb_store_get(title.as_ptr(), 0, buf.as_mut_ptr());
+            String::from_utf8(buf).ok()
+        }
     }
 
     /// Lets the JS plugin loader confirm the plugin matches this build.
@@ -78,3 +92,12 @@ mod imp {
 }
 
 pub use imp::{get, remove, set};
+
+/// A browser text prompt on the web; on desktop there is none (the game takes typed keys).
+#[cfg(target_arch = "wasm32")]
+pub use imp::prompt;
+#[cfg(not(target_arch = "wasm32"))]
+pub fn prompt(_title: &str, _value: &str) -> Option<String> {
+    None
+}
+

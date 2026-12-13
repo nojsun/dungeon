@@ -17,6 +17,7 @@ Plays in English and Spanish (toggle on the title screen).
 
 - **Tap / click** a choice, or press **1-5**.
 - **I** opens the pack, **N** the family map, **Esc** closes overlays.
+- Rename your dynasty (Home → Property) and name weapons or armour (Pack → Name). On phones, tap the name box to bring up the keyboard.
 - The speaker button (or **M**) cycles music and effects, effects only, and mute.
 - Works in portrait (phones) and landscape.
 
