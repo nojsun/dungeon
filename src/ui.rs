@@ -86,7 +86,7 @@ fn intent_icon(k: crate::data::AtkKind) -> (&'static [&'static str; 7], Color) {
 }
 
 // Medieval pixel-art palette: parchment pages, dark wooden frames, blue steel fittings.
-pub const BACKDROP: Color = Color::new(0.16, 0.10, 0.21, 1.0);
+pub const BACKDROP: Color = Color::new(0.24, 0.16, 0.30, 1.0);
 const PARCH: Color = Color::new(0.84, 0.66, 0.45, 1.0);
 const PARCH_DARK: Color = Color::new(0.74, 0.56, 0.37, 1.0);
 const PARCH_EDGE: Color = Color::new(0.62, 0.45, 0.28, 1.0);

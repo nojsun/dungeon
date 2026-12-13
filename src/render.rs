@@ -274,11 +274,14 @@ fn palette(biome: usize) -> Pal {
             trim: rgb(0.28, 0.34, 0.33),
             wood: rgb(0.32, 0.28, 0.20),
             torch: vec3(0.55, 0.80, 1.0),
-            ambient: vec3(0.12, 0.16, 0.19),
+            ambient: vec3(0.18, 0.24, 0.28),
             fog: vec3(0.015, 0.035, 0.045),
         },
     }
 }
+
+/// Exposure settings: (ambient gain, ambient floor, fog tint from ambient, fog distance gain, light gain).
+const BRIGHT: (f32, f32, f32, f32, f32) = (1.6, 0.07, 0.75, 1.35, 1.0);
 
 pub struct SceneMesh {
     pub world: Vec<Mesh>,
@@ -1375,8 +1378,9 @@ pub fn build(scene: &Scene) -> SceneMesh {
     match scene.kind {
         SceneKind::Village => {
             // dusk outside the dungeon mouth
-            fog = vec3(0.32, 0.22, 0.30);
-            ambient = vec3(0.55, 0.45, 0.55);
+            // golden late afternoon rather than gloomy dusk
+            fog = vec3(0.78, 0.62, 0.55);
+            ambient = vec3(0.62, 0.55, 0.50);
             fog_dist = 30.0;
             let grass = rgb(0.30, 0.42, 0.25);
             let mut z = 8.0;
@@ -1675,7 +1679,9 @@ pub fn build(scene: &Scene) -> SceneMesh {
                 let v = vec3((mb.rng.f32() - 0.5) * 6.0, mb.rng.f32() * 0.3, -3.0 - mb.rng.f32() * 8.0);
                 mb.cube(v, Vec3::splat(0.05), rgb(0.95, 0.85, 0.5), 0.0, 1.0);
             }
-            ambient *= 0.4;
+            // dim, not black: the glittering things give off a faint glow
+            lights.push(Light::new(vec3(0.0, 0.6, -6.0), 8.0, vec3(0.9, 0.8, 0.5), 0.5, 0.4));
+            ambient *= 0.75;
         }
         SceneKind::SporeTunnel => {
             for _ in 0..60 {
@@ -1800,7 +1806,7 @@ pub fn build(scene: &Scene) -> SceneMesh {
     if !scene.lit {
         // the Drowned Vault without a torch: only the faintest glimmer
         for l in lights.iter_mut() {
-            l.power *= 0.15;
+            l.power *= 0.3;
         }
         ambient *= 0.5;
     }
@@ -1808,6 +1814,23 @@ pub fn build(scene: &Scene) -> SceneMesh {
         // the player's own torch
         lights.truncate(3);
         lights.push(Light::new(cam + vec3(0.6, -0.3, -1.5), 7.0, vec3(1.0, 0.65, 0.3), 1.1, 1.0));
+    }
+
+    if scene.kind == SceneKind::Title {
+        ambient += Vec3::splat(0.08);
+    }
+    // Overall exposure: a brighter, more readable look. Ambient is raised with a floor so no
+    // surface goes pitch black, the fog takes on the realm's own tint instead of black, it sits
+    // further back, and torches reach further.
+    let base_amb = ambient;
+    ambient = ambient * BRIGHT.0 + Vec3::splat(BRIGHT.1) * if scene.lit { 1.0 } else { 0.4 };
+    if !matches!(scene.kind, SceneKind::Village) {
+        fog = fog * 0.35 + base_amb * BRIGHT.2 * if scene.lit { 1.0 } else { 0.5 };
+    }
+    fog_dist *= BRIGHT.3;
+    for l in lights.iter_mut() {
+        l.radius *= 1.2;
+        l.power *= BRIGHT.4;
     }
 
     SceneMesh { world: mb.finish(), actor: actor.finish(), actor_pos, actor_scale, lights, ambient, fog, fog_dist, cam, look }
