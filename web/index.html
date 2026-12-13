@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Lineage Below</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b090c; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; image-rendering: pixelated; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #c9a46a; font: 16px monospace; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="loading">Loading...</div>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<script src="gl.js"></script>
+<script src="lb_storage.js"></script>
+<script>
+  miniquad_add_plugin({ name: "lb_loading", version: 1, on_init: function () { var l = document.getElementById("loading"); if (l) l.remove(); } });
+  load("lineage_below.wasm");
+</script>
+</body>
+</html>

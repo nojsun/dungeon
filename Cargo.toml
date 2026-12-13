@@ -1,0 +1,20 @@
+[package]
+name = "lineage-below"
+version = "0.1.0"
+edition = "2021"
+description = "A choice-driven roguelite where every death advances the world by one generation."
+license = "MIT"
+
+[dependencies]
+macroquad = { version = "0.4.16", default-features = false }
+nanoserde = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2

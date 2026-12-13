@@ -1,0 +1,339 @@
+//! Persistent state: the world (survives every death) and the current hero.
+
+use crate::data::*;
+use crate::i18n::pick;
+use crate::rng::Rng;
+use nanoserde::{DeJson, SerJson};
+
+pub const SAVE_KEY: &str = "lineage_below_save";
+pub const SAVE_VERSION: u32 = 1;
+pub const PACK_SIZE: usize = 10;
+pub const HUNGER_MAX: i32 = 10;
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct Resource {
+    pub id: String,
+    pub stock: u32,
+    pub max: u32,
+    /// Generations left until the resource regrows to `max` (0 = not regrowing).
+    pub regrow_in: u32,
+    pub regrow_gens: u32,
+    pub depleted_by: String,
+    pub depleted_gen: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
+pub enum Fate {
+    /// Body lies in the dungeon with its gear, waiting to be found.
+    Resting,
+    /// Taken by the mycelium; walks the halls as a Spore Thrall.
+    Sporebound,
+    /// The cursed blade animates the corpse.
+    Hollowed,
+    /// Died at home; nothing left below.
+    Departed,
+    /// Buried by a descendant.
+    Buried,
+    /// Gear taken by a descendant.
+    Looted,
+    /// A returned ancestor put to rest by a descendant.
+    Freed,
+}
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct Ancestor {
+    pub name: String,
+    pub generation: u32,
+    /// Bilingual, see `i18n::pick`.
+    pub cause: String,
+    /// Bilingual relation to the previous head of the family ("child of X", "cousin of X").
+    pub relation: String,
+    pub female: bool,
+    pub age: u32,
+    pub depth: u32,
+    pub items: Vec<Item>,
+    pub fate: Fate,
+}
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct ActiveEvent {
+    pub kind: WorldEventKind,
+    pub gens_left: u32,
+}
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct World {
+    pub seed: u64,
+    pub generation: u32,
+    pub family: String,
+    pub resources: Vec<Resource>,
+    pub ancestors: Vec<Ancestor>,
+    pub events: Vec<ActiveEvent>,
+    pub flags: Vec<String>,
+    /// Biome indices whose entrance a family member has reached (route unlocked).
+    pub realms: Vec<u32>,
+    pub chronicle: Vec<String>,
+    pub family_gold: u32,
+    pub heirloom: Option<Item>,
+    pub deepest: u32,
+    pub wealth_earned: u32,
+    /// 0 none, 1 hut, 2 cottage, 3 manor. Passed down the line.
+    pub home: u8,
+    pub businesses: Vec<Biz>,
+    /// The current hero's spouse and children (heir candidates).
+    pub spouse: Option<String>,
+    pub children: Vec<Child>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
+pub enum Biz {
+    Bakery,
+    Apothecary,
+    Smithy,
+    TradingHouse,
+    Tavern,
+}
+
+pub const ALL_BIZ: [Biz; 5] = [Biz::Bakery, Biz::Apothecary, Biz::Smithy, Biz::TradingHouse, Biz::Tavern];
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct Child {
+    pub name: String,
+    /// Parent's age when the child was born.
+    pub born_at: u32,
+    pub talent: Trait,
+    pub female: bool,
+}
+
+impl World {
+    pub fn new(rng: &mut Rng) -> Self {
+        let res = |id: &str, max: u32, gens: u32| Resource {
+            id: id.to_string(),
+            stock: max,
+            max,
+            regrow_in: 0,
+            regrow_gens: gens,
+            depleted_by: String::new(),
+            depleted_gen: 0,
+        };
+        World {
+            seed: rng.next_u64(),
+            generation: 1,
+            family: rng.pick(&FAMILY).to_string(),
+            resources: vec![
+                res("ember_fig", 5, 3),
+                res("glowcaps", 6, 3),
+                res("silver_vein", 4, 4),
+                res("pearl_bed", 3, 4),
+                res("hive", 3, 2),
+            ],
+            ancestors: vec![],
+            events: vec![],
+            flags: vec![],
+            realms: vec![0],
+            chronicle: vec![],
+            family_gold: 0,
+            heirloom: None,
+            deepest: 0,
+            wealth_earned: 0,
+            home: 0,
+            businesses: vec![],
+            spouse: None,
+            children: vec![],
+        }
+    }
+
+    pub fn res(&mut self, id: &str) -> &mut Resource {
+        self.resources.iter_mut().find(|r| r.id == id).expect("unknown resource")
+    }
+
+    pub fn has_biz(&self, b: Biz) -> bool {
+        self.businesses.contains(&b)
+    }
+
+    pub fn flag(&self, f: &str) -> bool {
+        self.flags.iter().any(|x| x == f)
+    }
+
+    pub fn set_flag(&mut self, f: &str) {
+        if !self.flag(f) {
+            self.flags.push(f.to_string());
+        }
+    }
+
+    pub fn has_event(&self, k: WorldEventKind) -> bool {
+        self.events.iter().any(|e| e.kind == k)
+    }
+
+    fn product(&self, f: impl Fn(&WorldEventDef) -> f32) -> f32 {
+        self.events.iter().map(|e| f(&world_event(e.kind))).product()
+    }
+
+    pub fn danger(&self) -> f32 {
+        self.product(|d| d.danger).clamp(0.4, 2.2)
+    }
+
+    pub fn spores(&self) -> f32 {
+        let burned = if self.res_ref("glowcaps").map(|r| r.stock == 0).unwrap_or(false) { 0.6 } else { 1.0 };
+        self.product(|d| d.spores) * burned
+    }
+
+    pub fn smith_mult(&self) -> f32 {
+        self.product(|d| d.smith)
+    }
+
+    fn res_ref(&self, id: &str) -> Option<&Resource> {
+        self.resources.iter().find(|r| r.id == id)
+    }
+
+    /// Multiplier the market applies when buying an item of this kind from the player.
+    pub fn sell_mult(&self, kind: Kind) -> f32 {
+        let all = self.product(|d| d.all);
+        let k = match kind {
+            Kind::Food => self.product(|d| d.food),
+            Kind::Ore | Kind::Gem => self.product(|d| d.ore),
+            Kind::Relic | Kind::Tome => self.product(|d| d.relic),
+            Kind::Herb => self.product(|d| d.herb),
+            _ => 1.0,
+        };
+        all * k
+    }
+
+    /// Multiplier on what the market charges. Taxes do not lower shop prices; food scarcity raises them.
+    pub fn buy_mult(&self, kind: Kind) -> f32 {
+        match kind {
+            Kind::Food => self.product(|d| d.food),
+            _ => 1.0 / self.product(|d| d.all).max(0.5),
+        }
+    }
+
+    /// Add a bilingual (`bi!`) line to the family chronicle.
+    pub fn log(&mut self, line: String) {
+        self.chronicle.push(line);
+        if self.chronicle.len() > 60 {
+            self.chronicle.remove(0);
+        }
+    }
+}
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct Character {
+    pub name: String,
+    pub female: bool,
+    /// Bilingual relation to the previous head of the family.
+    pub relation: String,
+    pub age: u32,
+    pub traits: Vec<Trait>,
+    pub might: i32,
+    pub wits: i32,
+    pub luck: i32,
+    pub faith: i32,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub hunger: i32,
+    pub gold: u32,
+    pub pack: Vec<Item>,
+    pub weapon: Option<Item>,
+    pub armor: Option<Item>,
+    pub depth: u32,
+    pub in_dungeon: bool,
+    pub decisions: u32,
+    /// Hunger points spent since entering the dungeon this dive.
+    pub food_used: u32,
+    pub infection: u32,
+    /// Decisions left on the currently lit torch.
+    pub torch_left: u32,
+    pub rooms_here: u32,
+    pub dives: u32,
+    pub earned: u32,
+    /// Decisions made over the whole life; every 12 is one year.
+    pub life_decisions: u32,
+    /// Ancestor indices already encountered this life.
+    pub met: Vec<u32>,
+}
+
+impl Character {
+    pub fn has_trait(&self, t: Trait) -> bool {
+        self.traits.contains(&t)
+    }
+
+    pub fn first_name(&self) -> &str {
+        self.name.split(' ').next().unwrap_or(&self.name)
+    }
+
+    pub fn attack(&self) -> i32 {
+        2 + self.might / 2 + self.weapon.map(|w| w.attack()).unwrap_or(0)
+    }
+
+    pub fn defense(&self) -> i32 {
+        self.armor.map(|a| a.defense()).unwrap_or(0)
+    }
+
+    pub fn count(&self, id: ItemId) -> usize {
+        self.pack.iter().filter(|i| i.id == id).count()
+    }
+
+    pub fn has(&self, id: ItemId) -> bool {
+        self.count(id) > 0
+    }
+
+    /// Remove one item of this kind from the pack.
+    pub fn take(&mut self, id: ItemId) -> bool {
+        if let Some(p) = self.pack.iter().position(|i| i.id == id) {
+            self.pack.remove(p);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn carries_cursed(&self) -> bool {
+        self.weapon.map(|w| w.def().cursed).unwrap_or(false) || self.pack.iter().any(|i| i.def().cursed)
+    }
+
+    pub fn hunger_every(&self) -> u32 {
+        if self.has_trait(Trait::Glutton) {
+            2
+        } else if self.has_trait(Trait::Frugal) {
+            4
+        } else {
+            3
+        }
+    }
+
+    /// Every item the hero carries, equipment included.
+    pub fn all_items(&self) -> Vec<Item> {
+        let mut v = self.pack.clone();
+        v.extend(self.weapon);
+        v.extend(self.armor);
+        v
+    }
+}
+
+#[derive(Clone, Debug, SerJson, DeJson)]
+pub struct Save {
+    pub version: u32,
+    pub world: World,
+    pub hero: Option<Character>,
+}
+
+impl Save {
+    pub fn load() -> Option<Save> {
+        let s = crate::storage::get(SAVE_KEY)?;
+        let save = Save::deserialize_json(&s).ok()?;
+        (save.version == SAVE_VERSION).then_some(save)
+    }
+
+    pub fn store(&self) {
+        crate::storage::set(SAVE_KEY, &self.serialize_json());
+    }
+}
+
+impl Ancestor {
+    pub fn first_name(&self) -> &str {
+        self.name.split(' ').next().unwrap_or(&self.name)
+    }
+    pub fn cause_text(&self) -> &str {
+        pick(&self.cause)
+    }
+}
