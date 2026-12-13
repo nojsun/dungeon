@@ -1308,7 +1308,7 @@ impl Game {
                     let d = it.def();
                     // say plainly what the purchase changes
                     let worth = match d.kind {
-                        Kind::Food => tr!("{:.1} gold per food point. ", "{:.1} oro por punto de comida. ", p as f32 / d.food.max(1) as f32),
+                        Kind::Food => tr!("{:.2} gold per food point. ", "{:.2} oro por punto de comida. ", p as f32 / d.food.max(1) as f32),
                         Kind::Weapon => {
                             let now = h.weapon.map(|w| w.attack()).unwrap_or(0);
                             if it.attack() > now {
