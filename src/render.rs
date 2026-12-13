@@ -636,6 +636,242 @@ fn figure(mb: &mut MeshBuilder, look: Look, big: bool) -> Option<(Vec3, Vec3)> {
 
 // ------------------------------------------------------------------ scenes
 
+/// The family home: house level sets the room, each furnishing adds its prop, and the family
+/// stands together in front. Returns lights to add.
+fn home_room(mb: &mut MeshBuilder, hv: &crate::game::HomeView) -> Vec<Light> {
+    let mut lights = vec![];
+    let lvl = hv.level;
+    let (w, hgt) = match lvl {
+        0 | 1 => (6.5, 2.7),
+        2 => (8.0, 3.0),
+        _ => (11.0, 4.2),
+    };
+    let back = -5.0;
+    let front = 2.0;
+    let (wall, floor) = match lvl {
+        0 => (rgb(0.46, 0.31, 0.19), rgb(0.42, 0.30, 0.19)),
+        1 => (rgb(0.40, 0.27, 0.16), rgb(0.36, 0.28, 0.21)),
+        2 => (rgb(0.80, 0.72, 0.58), rgb(0.50, 0.34, 0.20)),
+        _ => (rgb(0.56, 0.54, 0.58), rgb(0.46, 0.31, 0.19)),
+    };
+    let beam = rgb(0.30, 0.19, 0.11);
+    // floor
+    let mut z = front;
+    while z > back {
+        let mut x = -w / 2.0;
+        while x < w / 2.0 {
+            let c = mb.vary(floor, 0.12);
+            mb.quad([vec3(x, 0.0, z), vec3(x + 1.0, 0.0, z), vec3(x + 1.0, 0.0, z - 1.0), vec3(x, 0.0, z - 1.0)], c, 0.0);
+            x += 1.0;
+        }
+        z -= 1.0;
+    }
+    // walls in blocks (logs, plaster or stone)
+    let step = if lvl >= 3 { 0.7 } else { 0.5 };
+    let mut y = 0.0;
+    while y < hgt {
+        let mut x = -w / 2.0;
+        while x < w / 2.0 {
+            let c = mb.vary(wall, if lvl == 2 { 0.05 } else { 0.15 });
+            mb.quad([vec3(x, y, back), vec3(x + 1.0, y, back), vec3(x + 1.0, y + step, back), vec3(x, y + step, back)], c, 0.0);
+            x += 1.0;
+        }
+        let mut z = back;
+        while z < front {
+            let c = mb.vary(wall, if lvl == 2 { 0.05 } else { 0.15 });
+            mb.quad([vec3(-w / 2.0, y, z + 1.0), vec3(-w / 2.0, y, z), vec3(-w / 2.0, y + step, z), vec3(-w / 2.0, y + step, z + 1.0)], shade(c, 0.85), 0.0);
+            let c = mb.vary(wall, if lvl == 2 { 0.05 } else { 0.15 });
+            mb.quad([vec3(w / 2.0, y, z), vec3(w / 2.0, y, z + 1.0), vec3(w / 2.0, y + step, z + 1.0), vec3(w / 2.0, y + step, z)], shade(c, 0.85), 0.0);
+            z += 1.0;
+        }
+        y += step;
+    }
+    // timber frame and ceiling beams
+    for i in 0..=((w / 2.0) as i32) {
+        let x = -w / 2.0 + i as f32 * 2.0;
+        if lvl == 2 {
+            mb.bx(vec3(x.min(w / 2.0 - 0.1), hgt / 2.0, back + 0.05), vec3(0.18, hgt, 0.1), beam);
+        }
+    }
+    let mut z = back + 0.5;
+    while z < front {
+        mb.bx(vec3(0.0, hgt, z), vec3(w, 0.2, 0.22), beam);
+        z += 1.6;
+    }
+    if lvl == 2 {
+        mb.bx(vec3(0.0, 1.2, back + 0.05), vec3(w, 0.15, 0.1), beam);
+    }
+    // windows: moonlight
+    if lvl >= 2 {
+        let xs: &[f32] = if lvl >= 3 { &[-3.2, 3.2] } else { &[2.4] };
+        for &x in xs {
+            let wh = if lvl >= 3 { 2.0 } else { 1.0 };
+            mb.cube(vec3(x, 1.6 + wh / 2.0 - 0.4, back + 0.04), vec3(1.0, wh, 0.05), rgb(0.35, 0.45, 0.75), 0.0, 0.8);
+            mb.bx(vec3(x, 1.6 + wh / 2.0 - 0.4, back + 0.08), vec3(0.08, wh, 0.06), beam);
+            mb.bx(vec3(x, 1.6 + wh / 2.0 - 0.4, back + 0.08), vec3(1.0, 0.08, 0.06), beam);
+        }
+    }
+    if lvl >= 3 {
+        // rug and chandelier
+        mb.cube(vec3(0.0, 0.02, -1.5), vec3(5.0, 0.03, 3.4), rgb(0.55, 0.14, 0.14), 0.0, 0.0);
+        mb.cube(vec3(0.0, 0.03, -1.5), vec3(4.4, 0.03, 2.8), rgb(0.70, 0.55, 0.25), 0.0, 0.0);
+        mb.cube(vec3(0.0, 0.04, -1.5), vec3(4.0, 0.03, 2.4), rgb(0.50, 0.12, 0.13), 0.0, 0.0);
+        mb.prism(vec3(0.0, hgt - 0.9, -1.8), 0.9, 0.9, 0.08, 8, rgb(0.25, 0.22, 0.2), 0.0);
+        for i in 0..6 {
+            let a = i as f32 / 6.0 * std::f32::consts::TAU;
+            candle(mb, vec3(a.cos() * 0.8, hgt - 0.86, -1.8 + a.sin() * 0.8), 0.15);
+        }
+        lights.push(Light::new(vec3(0.0, hgt - 1.2, -1.8), 8.0, vec3(1.0, 0.8, 0.5), 1.2, 0.4));
+    }
+    // a bed and a table are always there
+    let wood = rgb(0.45, 0.29, 0.16);
+    let bx = -w / 2.0 + 1.0;
+    mb.cube(vec3(bx, 0.3, back + 1.6), vec3(1.2, 0.5, 2.2), wood, 0.02, 0.0);
+    mb.cube(vec3(bx, 0.6, back + 1.7), vec3(1.1, 0.2, 2.0), if lvl >= 2 { rgb(0.75, 0.70, 0.62) } else { rgb(0.80, 0.68, 0.35) }, 0.03, 0.0);
+    mb.cube(vec3(bx, 0.75, back + 0.85), vec3(0.8, 0.15, 0.4), rgb(0.9, 0.88, 0.8), 0.02, 0.0);
+    let tx = w / 4.0;
+    mb.cube(vec3(tx, 0.75, -3.2), vec3(1.4, 0.1, 0.9), wood, 0.02, 0.0);
+    for (dx, dz) in [(-0.6, -0.35), (0.6, -0.35), (-0.6, 0.35), (0.6, 0.35)] {
+        mb.bx(vec3(tx + dx, 0.36, -3.2 + dz), vec3(0.08, 0.72, 0.08), shade(wood, 0.8));
+    }
+    candle(mb, vec3(tx, 0.8, -3.2), 0.2);
+    mb.cube(vec3(tx + 0.4, 0.86, -3.1), vec3(0.25, 0.12, 0.25), rgb(0.6, 0.6, 0.62), 0.02, 0.0);
+    lights.push(Light::new(vec3(tx, 1.4, -3.0), 5.5, vec3(1.0, 0.75, 0.4), 1.0, 0.6));
+
+    let has = |i: u16| hv.furn & (1 << i) != 0;
+    let stone = rgb(0.52, 0.50, 0.50);
+    if has(0) {
+        // hearth
+        mb.cube(vec3(0.0, 0.8, back + 0.4), vec3(1.9, 1.6, 0.8), stone, 0.05, 0.0);
+        mb.bx(vec3(0.0, 0.5, back + 0.8), vec3(1.1, 0.9, 0.05), rgb(0.06, 0.04, 0.03));
+        mb.cube(vec3(0.0, 1.65, back + 0.45), vec3(2.2, 0.18, 1.0), shade(stone, 0.8), 0.02, 0.0);
+        mb.bx(vec3(0.0, (hgt + 1.6) / 2.0, back + 0.35), vec3(0.9, hgt - 1.6, 0.6), shade(stone, 0.9));
+        for i in 0..3 {
+            mb.bx(vec3(-0.25 + i as f32 * 0.25, 0.12, back + 0.85), vec3(0.5, 0.1, 0.12), rgb(0.3, 0.18, 0.1));
+        }
+        mb.prism(vec3(0.0, 0.15, back + 0.85), 0.35, 0.0, 0.6, 5, rgb(1.0, 0.5, 0.15), 1.0);
+        mb.prism(vec3(0.0, 0.15, back + 0.9), 0.18, 0.0, 0.45, 4, rgb(1.0, 0.85, 0.4), 1.0);
+        lights.push(Light::new(vec3(0.0, 0.7, back + 1.6), 7.0, vec3(1.0, 0.55, 0.2), 1.6, 1.0));
+    }
+    if has(1) {
+        // cradle on rockers
+        let p = vec3(-w / 2.0 + 1.3, 0.0, -0.3);
+        mb.cube(p + vec3(0.0, 0.45, 0.0), vec3(0.9, 0.4, 0.55), wood, 0.02, 0.0);
+        mb.cube(p + vec3(0.0, 0.62, 0.0), vec3(0.75, 0.08, 0.42), rgb(0.85, 0.80, 0.90), 0.02, 0.0);
+        mb.bx(p + vec3(-0.35, 0.15, 0.0), vec3(0.08, 0.1, 0.7), shade(wood, 0.8));
+        mb.bx(p + vec3(0.35, 0.15, 0.0), vec3(0.08, 0.1, 0.7), shade(wood, 0.8));
+    }
+    if has(2) {
+        // shrine nook with candles and a small saint
+        let p = vec3(w / 2.0 - 1.0, 0.0, back + 0.5);
+        mb.cube(p + vec3(0.0, 0.45, 0.0), vec3(1.0, 0.9, 0.6), shade(stone, 1.1), 0.02, 0.0);
+        mb.prism(p + vec3(0.0, 0.9, 0.0), 0.16, 0.1, 0.6, 6, rgb(0.85, 0.82, 0.72), 0.0);
+        mb.cube(p + vec3(0.0, 1.6, 0.0), vec3(0.16, 0.16, 0.16), rgb(0.85, 0.82, 0.72), 0.0, 0.0);
+        mb.cube(p + vec3(0.0, 1.65, -0.05), vec3(0.4, 0.4, 0.02), rgb(0.95, 0.8, 0.35), 0.0, 0.7);
+        candle(mb, p + vec3(-0.35, 0.9, 0.15), 0.25);
+        candle(mb, p + vec3(0.35, 0.9, 0.15), 0.18);
+    }
+    if has(3) {
+        // larder shelves
+        let p = vec3(-w / 2.0 + 0.35, 0.0, -2.6);
+        mb.cube(p + vec3(0.0, 0.95, 0.0), vec3(0.55, 1.9, 1.6), shade(wood, 0.9), 0.02, 0.0);
+        for k in 0..3 {
+            let y = 0.45 + k as f32 * 0.55;
+            for j in 0..3 {
+                let col = [rgb(0.7, 0.5, 0.3), rgb(0.85, 0.7, 0.35), rgb(0.6, 0.25, 0.2)][(j + k) % 3];
+                mb.cube(p + vec3(0.32, y, -0.5 + j as f32 * 0.5), vec3(0.22, 0.3, 0.22), col, 0.04, 0.0);
+            }
+        }
+        barrel(mb, p + vec3(0.7, 0.0, 1.2), wood);
+        mb.cube(p + vec3(0.7, 0.3, -1.2), vec3(0.5, 0.6, 0.45), rgb(0.75, 0.65, 0.45), 0.08, 0.0);
+    }
+    if has(4) {
+        // bookshelf
+        let p = vec3(-w / 2.0 + 2.6, 0.0, back + 0.3);
+        mb.cube(p + vec3(0.0, 1.1, 0.0), vec3(1.4, 2.2, 0.5), shade(wood, 0.85), 0.01, 0.0);
+        for k in 0..4 {
+            let y = 0.3 + k as f32 * 0.5;
+            let mut x = -0.6;
+            while x < 0.55 {
+                let bw = 0.08 + mb.rng.f32() * 0.08;
+                let bh = 0.3 + mb.rng.f32() * 0.12;
+                let col = [rgb(0.6, 0.15, 0.12), rgb(0.2, 0.35, 0.55), rgb(0.25, 0.45, 0.25), rgb(0.7, 0.55, 0.25)][(mb.rng.f32() * 4.0) as usize % 4];
+                mb.bx(p + vec3(x + bw / 2.0, y + bh / 2.0, 0.22), vec3(bw, bh, 0.1), col);
+                x += bw + 0.02;
+            }
+        }
+    }
+    if has(5) {
+        // weapon rack on the right wall
+        let p = vec3(w / 2.0 - 0.1, 0.0, -2.6);
+        mb.bx(p + vec3(0.0, 1.5, 0.0), vec3(0.08, 1.2, 1.8), shade(wood, 0.8));
+        mb.bx(p + vec3(-0.08, 1.5, -0.45), vec3(0.06, 1.1, 0.1), rgb(0.75, 0.76, 0.8));
+        mb.bx(p + vec3(-0.08, 1.0, -0.45), vec3(0.08, 0.1, 0.3), rgb(0.5, 0.35, 0.15));
+        mb.bx(p + vec3(-0.08, 1.4, 0.45), vec3(0.06, 1.1, 0.07), rgb(0.45, 0.3, 0.15));
+        mb.cube(p + vec3(-0.1, 1.85, 0.55), vec3(0.06, 0.4, 0.3), rgb(0.7, 0.72, 0.76), 0.0, 0.0);
+    }
+    if has(6) {
+        // iron-bound strongbox spilling gold
+        let p = vec3(w / 2.0 - 1.3, 0.0, -0.4);
+        mb.cube(p + vec3(0.0, 0.3, 0.0), vec3(1.0, 0.6, 0.6), rgb(0.38, 0.24, 0.13), 0.02, 0.0);
+        mb.bx(p + vec3(0.0, 0.62, 0.0), vec3(1.02, 0.08, 0.62), rgb(0.3, 0.3, 0.32));
+        mb.bx(p + vec3(-0.3, 0.3, 0.31), vec3(0.08, 0.6, 0.02), rgb(0.3, 0.3, 0.32));
+        mb.bx(p + vec3(0.3, 0.3, 0.31), vec3(0.08, 0.6, 0.02), rgb(0.3, 0.3, 0.32));
+        for i in 0..5 {
+            mb.cube(p + vec3(-0.6 + i as f32 * 0.12, 0.03, 0.45 + (i % 2) as f32 * 0.1), vec3(0.1, 0.03, 0.1), rgb(1.0, 0.8, 0.3), 0.0, 0.6);
+        }
+    }
+    if has(7) {
+        // ancestor portraits
+        for (i, x) in [-2.0f32, 2.0].iter().enumerate() {
+            let y = hgt * 0.62;
+            mb.cube(vec3(*x, y, back + 0.05), vec3(0.9, 1.1, 0.06), rgb(0.7, 0.55, 0.2), 0.0, 0.0);
+            mb.cube(vec3(*x, y, back + 0.09), vec3(0.72, 0.92, 0.02), [rgb(0.25, 0.3, 0.4), rgb(0.4, 0.25, 0.3)][i], 0.0, 0.0);
+            mb.cube(vec3(*x, y + 0.12, back + 0.11), vec3(0.22, 0.26, 0.02), rgb(0.85, 0.7, 0.55), 0.0, 0.0);
+            mb.cube(vec3(*x, y - 0.25, back + 0.11), vec3(0.4, 0.3, 0.02), rgb(0.2, 0.15, 0.15), 0.0, 0.0);
+        }
+    }
+
+    // the family, side by side: children, the hero, the spouse
+    const BODIES: [(f32, f32, f32); 6] = [(0.30, 0.42, 0.62), (0.55, 0.28, 0.45), (0.32, 0.50, 0.32), (0.62, 0.35, 0.22), (0.45, 0.40, 0.55), (0.65, 0.55, 0.30)];
+    const SKIN: [(f32, f32, f32); 3] = [(0.92, 0.76, 0.62), (0.80, 0.60, 0.44), (0.96, 0.82, 0.70)];
+    const HAIR: [(f32, f32, f32); 4] = [(0.30, 0.18, 0.10), (0.85, 0.70, 0.40), (0.15, 0.10, 0.08), (0.65, 0.30, 0.12)];
+    let n = hv.n as usize;
+    let mut order: Vec<usize> = (2..n).collect();
+    order.push(0);
+    if n > 1 {
+        order.push(1);
+    }
+    order.retain(|&i| hv.people[i] != 0);
+    let gap = 0.95;
+    let x0 = -(order.len() as f32 - 1.0) * gap / 2.0;
+    for (slot, &i) in order.iter().enumerate() {
+        let code = hv.people[i];
+        let age = (code & 0x7f) as f32;
+        let female = code & 0x80 != 0;
+        let s = if age < 16.0 { 0.42 + age * 0.03 } else if female { 0.93 } else { 1.0 };
+        let at = vec3(x0 + slot as f32 * gap, 0.0, -1.4 - if i == 0 { 0.0 } else { 0.15 });
+        let b = BODIES[(i * 7 + code as usize) % 6];
+        let sk = SKIN[(i + code as usize / 3) % 3];
+        let hr = if age >= 55.0 { (0.85, 0.84, 0.82) } else { HAIR[(i * 3 + code as usize) % 4] };
+        humanoid(mb, at, s, rgb(b.0, b.1, b.2), rgb(sk.0, sk.1, sk.2), if age >= 60.0 { 0.4 } else { 0.0 });
+        let o = |x: f32, y: f32, z: f32| at + vec3(x, y, z) * s;
+        mb.cube(o(0.0, 1.81, 0.03), vec3(0.34, 0.09, 0.34) * s, rgb(hr.0, hr.1, hr.2), 0.0, 0.0);
+        if female {
+            mb.cube(o(0.0, 1.55, -0.13), vec3(0.34, 0.5, 0.1) * s, rgb(hr.0, hr.1, hr.2), 0.0, 0.0);
+            // skirt
+            mb.prism(o(0.0, 0.05, 0.0), 0.36 * s, 0.24 * s, 0.75 * s, 6, rgb(b.0 * 0.8, b.1 * 0.8, b.2 * 0.8), 0.0);
+        }
+        mb.cube(o(-0.07, 1.65, 0.21), vec3(0.04, 0.04, 0.02) * s, rgb(0.1, 0.07, 0.06), 0.0, 0.0);
+        mb.cube(o(0.07, 1.65, 0.21), vec3(0.04, 0.04, 0.02) * s, rgb(0.1, 0.07, 0.06), 0.0, 0.0);
+        if i == 0 {
+            // the head of the family wears the family colours
+            mb.cube(o(0.0, 1.15, 0.17), vec3(0.12, 0.5, 0.02) * s, rgb(0.95, 0.75, 0.25), 0.0, 0.2);
+        }
+    }
+    lights
+}
+
 pub fn build(scene: &Scene) -> SceneMesh {
     let mut mb = MeshBuilder::new(scene.seed);
     let mut actor = MeshBuilder::new(scene.seed ^ 0xA5A5);
@@ -657,7 +893,7 @@ pub fn build(scene: &Scene) -> SceneMesh {
         _ => vec![(0.0, 1.0, 2.8)],
     };
 
-    let anchors = if matches!(scene.kind, SceneKind::Village) { vec![] } else { room_shell(&mut mb, biome, &p, &openings) };
+    let anchors = if matches!(scene.kind, SceneKind::Village | SceneKind::Home) { vec![] } else { room_shell(&mut mb, biome, &p, &openings) };
     for a in anchors.iter().take(4) {
         lights.push(Light::new(*a, 9.5, tl, 1.9, 1.0));
     }
@@ -1014,6 +1250,16 @@ pub fn build(scene: &Scene) -> SceneMesh {
             }
         }
         SceneKind::Hall => {}
+        SceneKind::Home => {
+            lights = home_room(&mut mb, &scene.home);
+            lights.truncate(4);
+            ambient = vec3(0.42, 0.34, 0.30);
+            fog = vec3(0.10, 0.07, 0.06);
+            fog_dist = 26.0;
+            let wide = if scene.home.level >= 3 { 1.2 } else { 0.0 };
+            cam = vec3(0.0, 1.7 + wide * 0.3, 3.6 + wide);
+            look = vec3(0.0, 1.15, -4.0);
+        }
     }
 
     if !scene.lit {
@@ -1023,7 +1269,7 @@ pub fn build(scene: &Scene) -> SceneMesh {
         }
         ambient *= 0.5;
     }
-    if biome == 2 && scene.lit && scene.kind != SceneKind::Village && scene.kind != SceneKind::Title {
+    if biome == 2 && scene.lit && !matches!(scene.kind, SceneKind::Village | SceneKind::Title | SceneKind::Home) {
         // the player's own torch
         lights.truncate(3);
         lights.push(Light::new(cam + vec3(0.6, -0.3, -1.5), 7.0, vec3(1.0, 0.65, 0.3), 1.1, 1.0));
@@ -1061,7 +1307,9 @@ impl Renderer {
     /// Draw the scene into `view` (screen pixels). `pixel` is the size of one art pixel.
     pub fn draw(&mut self, scene: &Scene, view: Rect, pixel: f32, fx: &crate::game::Fx, dt: f32) {
         self.time += dt;
-        let key = scene.seed ^ (scene.kind as u64) << 56 ^ (scene.lit as u64) << 60;
+        let hv = &scene.home;
+        let home_key = (hv.level as u64) << 40 ^ (hv.furn as u64) << 24 ^ hv.people.iter().fold(hv.n as u64, |a, p| a.wrapping_mul(131) ^ *p as u64);
+        let key = scene.seed ^ (scene.kind as u64) << 56 ^ (scene.lit as u64) << 60 ^ home_key;
         if key != self.built_for {
             self.mesh = Some(build(scene));
             self.built_for = key;

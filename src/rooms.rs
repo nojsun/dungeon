@@ -143,6 +143,9 @@ impl Game {
             let i = *self.rng.pick(&resting);
             return self.room_corpse(i);
         }
+        if !self.world.rivals.is_empty() && self.rng.chance(0.12) {
+            return self.room_rival();
+        }
 
         let w = &self.world;
         let danger = w.danger();
@@ -709,6 +712,62 @@ impl Game {
             ch(tr!("Leave it", "Dejarlo"), |g| g.next_room()),
         ];
         self.room(SceneKind::Chest, tr!("An iron-bound chest", "Un cofre con herrajes"), tr!("A heavy chest sits alone in an alcove, too clean for the dust around it.", "Un cofre pesado descansa solo en un nicho, demasiado limpio para el polvo que lo rodea."), choices);
+    }
+
+    /// A relative who lost an inheritance feud comes to collect.
+    fn room_rival(&mut self) {
+        let i = self.rng.range(0, self.world.rivals.len() as i32 - 1) as usize;
+        let name = self.world.rivals[i].clone();
+        let first = name.split(' ').next().unwrap_or(&name).to_string();
+        let gold = self.h().gold;
+        let (faith, wits) = (self.h().faith, self.h().wits);
+        let ask = (gold / 2).max(1);
+        let n1 = name.clone();
+        let n2 = name.clone();
+        let f2 = first.clone();
+        let choices = vec![
+            ch_req(tr!("Pay what they ask", "Pagar lo que piden"), tr!("{} gold, and the grudge ends", "{} de oro, y se acaba el rencor", ask), gold >= ask, move |g| {
+                g.h().gold -= ask;
+                g.world.rivals.retain(|r| r != &n1);
+                g.result(tr!("Settled", "Saldado"), tr!("They count the coins twice, then nod. The debt of blood is paid.", "Cuentan las monedas dos veces y asienten. La deuda de sangre está pagada."), Tone::Calm, SceneKind::Hall)
+            }),
+            ch_req(tr!("Talk about the old days", "Hablar de los viejos tiempos"), tr!("Faith or Wits", "Fe o Ingenio"), true, move |g| {
+                if g.check(faith.max(wits), 6) {
+                    g.world.rivals.retain(|r| r != &n2);
+                    let t = g.give_id(ItemId::Draught);
+                    g.h().gold += 10;
+                    let gen = g.world.generation;
+                    g.world.log(bi!("Gen {}: {} made peace with estranged kin.", "Gen {}: {} hizo las paces con un pariente distanciado.", gen, n2));
+                    g.result(tr!("Reconciled", "Reconciliados"), tr!("{} laughs for the first time in years and presses gifts on you: {} and 10 gold.", "{} ríe por primera vez en años y te regala: {} y 10 de oro.", f2, t), Tone::Good, SceneKind::Hall)
+                } else {
+                    g.hurt(3, bi!("was stabbed by bitter kin", "fue apuñalado por un pariente resentido"));
+                    g.result(tr!("Old wounds", "Viejas heridas"), tr!("The talk turns sour, then sharp. A knife flashes before they vanish into the dark. (-3 health)", "La charla se agria y luego se afila. Un cuchillo destella antes de que desaparezcan en la oscuridad. (-3 salud)"), Tone::Danger, SceneKind::Hall)
+                }
+            }),
+            ch(tr!("Draw steel", "Desenvainar"), move |g| {
+                g.world.rivals.retain(|r| r != &name);
+                g.fight(EnemyKind::Sentry, None, Some(tr!("\"Your line stole everything from me.\"", "\"Tu linaje me lo robó todo.\"")));
+                if let Some(c) = g.combat.as_mut() {
+                    c.name = crate::i18n::both(format!("{first}, Bitter Kin"), format!("{first}, Pariente Resentido"));
+                    c.look = Look::Knight;
+                }
+                g.combat_card();
+            }),
+        ];
+        let mut scene = self.scene(SceneKind::Enemy);
+        scene.look = Some(Look::Knight);
+        self.show(Card {
+            title: tr!("Estranged kin", "Pariente distanciado"),
+            body: tr!(
+                "A figure steps out of the shadows wearing your family's face. It is {}, who lost the inheritance feud and never forgave it. \"You owe me.\"",
+                "Una figura sale de las sombras con el rostro de tu familia. Es {}, que perdió la disputa por la herencia y nunca lo perdonó. \"Me debes.\"",
+                self.world.rivals[i]
+            ),
+            scene,
+            choices,
+            tone: Tone::Danger,
+            tick: true,
+        });
     }
 
     fn room_prisoner(&mut self) {

@@ -91,7 +91,30 @@ pub struct World {
     /// The current hero's spouse and children (heir candidates).
     pub spouse: Option<String>,
     pub children: Vec<Child>,
+    /// Furnishings bought for the family home; they stay with the house.
+    #[nserde(default)]
+    pub furnish: Vec<Furn>,
+    /// The current head has written a will (no inheritance feud).
+    #[nserde(default)]
+    pub will: bool,
+    /// Kin who left in anger after a feud; they may turn up in the dungeon.
+    #[nserde(default)]
+    pub rivals: Vec<String>,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
+pub enum Furn {
+    Hearth,
+    Cradle,
+    Shrine,
+    Larder,
+    Bookshelf,
+    WeaponRack,
+    Strongbox,
+    Portraits,
+}
+
+pub const ALL_FURN: [Furn; 8] = [Furn::Hearth, Furn::Cradle, Furn::Shrine, Furn::Larder, Furn::Bookshelf, Furn::WeaponRack, Furn::Strongbox, Furn::Portraits];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
 pub enum Biz {
@@ -148,11 +171,18 @@ impl World {
             businesses: vec![],
             spouse: None,
             children: vec![],
+            furnish: vec![],
+            will: false,
+            rivals: vec![],
         }
     }
 
     pub fn res(&mut self, id: &str) -> &mut Resource {
         self.resources.iter_mut().find(|r| r.id == id).expect("unknown resource")
+    }
+
+    pub fn has_furn(&self, f: Furn) -> bool {
+        self.furnish.contains(&f)
     }
 
     pub fn has_biz(&self, b: Biz) -> bool {

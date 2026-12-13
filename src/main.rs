@@ -121,7 +121,7 @@ fn sounds(g: &mut game::Game, b: &Snapshot) {
     } else {
         match g.card.scene.kind {
             game::SceneKind::Title => audio::Mood::Title,
-            game::SceneKind::Village => audio::Mood::Village,
+            game::SceneKind::Village | game::SceneKind::Home => audio::Mood::Village,
             _ => match g.card.scene.biome {
                 0 => audio::Mood::Crypt,
                 1 => audio::Mood::Grotto,

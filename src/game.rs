@@ -34,6 +34,17 @@ pub enum SceneKind {
     SporeTunnel,
     Gate,
     Enemy,
+    Home,
+}
+
+/// What the home scene shows: house level, furnishings (bit per `Furn`) and the family
+/// (age in the low 7 bits, 0x80 = female).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct HomeView {
+    pub level: u8,
+    pub furn: u16,
+    pub people: [u8; 6],
+    pub n: u8,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -46,6 +57,7 @@ pub struct Scene {
     pub seed: u64,
     /// False when the hero stands in darkness without a torch.
     pub lit: bool,
+    pub home: HomeView,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -109,6 +121,7 @@ pub enum RowAct {
     UpgradeArmor,
     BuyHome,
     BuyBiz(usize),
+    BuyFurn(usize),
 }
 
 pub struct Row {
@@ -177,7 +190,7 @@ pub fn blank_card() -> Card {
     Card {
         title: String::new(),
         body: String::new(),
-        scene: Scene { kind: SceneKind::Title, biome: 0, count: 0, look: None, seed: 1, lit: true },
+        scene: Scene { kind: SceneKind::Title, biome: 0, count: 0, look: None, seed: 1, lit: true, home: HomeView::default() },
         choices: vec![],
         tone: Tone::Calm,
         tick: false,
@@ -230,7 +243,7 @@ impl Game {
             Some(h) if h.in_dungeon => (biome_of_depth(h.depth), biome_of_depth(h.depth) != 2 || h.torch_left > 0),
             _ => (0, true),
         };
-        Scene { kind, biome, count: 0, look: None, seed: self.rng.next_u64(), lit }
+        Scene { kind, biome, count: 0, look: None, seed: self.rng.next_u64(), lit, home: HomeView::default() }
     }
 
     pub fn show(&mut self, mut card: Card) {
@@ -445,7 +458,7 @@ impl Game {
             crate::i18n::set_spanish(!es);
             g.title_card(has_save);
         }));
-        let scene = Scene { kind: SceneKind::Title, biome: 0, count: 0, look: None, seed: 7, lit: true };
+        let scene = Scene { kind: SceneKind::Title, biome: 0, count: 0, look: None, seed: 7, lit: true, home: HomeView::default() };
         self.show(Card {
             title: "Lineage Below".into(),
             body: tr!(
@@ -553,6 +566,18 @@ impl Game {
                 _ => {}
             }
         }
+        // the family home shapes every heir
+        if self.world.has_furn(Furn::Shrine) {
+            faith += 2;
+        }
+        if self.world.has_furn(Furn::Bookshelf) {
+            wits += 2;
+        }
+        if self.world.has_furn(Furn::Portraits) {
+            luck += 2;
+        }
+        self.world.will = false;
+        let rack = self.world.has_furn(Furn::WeaponRack);
         let gold = self.world.family_gold;
         self.world.family_gold = 0;
         let heirloom = self.world.heirloom.take();
@@ -572,7 +597,7 @@ impl Game {
             hunger: 8,
             gold: gold + 10,
             pack: vec![Item::new(ItemId::StaleBread), Item::new(ItemId::StaleBread), Item::new(ItemId::Torch)],
-            weapon: Some(Item::new(ItemId::RustedSword)),
+            weapon: Some(Item::new(if rack { ItemId::IronSword } else { ItemId::RustedSword })),
             armor: None,
             depth: 0,
             in_dungeon: false,
@@ -660,7 +685,7 @@ impl Game {
         }
         let spouse = self.world.spouse.take().unwrap_or_default();
         let items = if h.in_dungeon { h.all_items() } else { vec![] };
-        let kept = if h.in_dungeon { h.gold / 2 } else { h.gold };
+        let kept = if h.in_dungeon && !self.world.has_furn(Furn::Strongbox) { h.gold / 2 } else { h.gold };
         self.world.family_gold += kept;
         if !h.in_dungeon {
             self.world.heirloom = h.all_items().into_iter().filter(|i| !i.def().cursed).max_by_key(|i| i.base_value());
@@ -710,7 +735,7 @@ impl Game {
             fate_txt,
             kept
         );
-        let scene = Scene { kind: SceneKind::Title, biome: biome_of_depth(h.depth), count: 0, look: None, seed: 3, lit: true };
+        let scene = Scene { kind: SceneKind::Title, biome: biome_of_depth(h.depth), count: 0, look: None, seed: 3, lit: true, home: HomeView::default() };
         self.show(Card {
             title: tr!("{} is dead", "{} ha muerto", h.first_name()),
             body,
@@ -724,7 +749,7 @@ impl Game {
     fn generation_card(&mut self) {
         let lines = self.advance_generation();
         let body = if lines.is_empty() { tr!("The years pass quietly.", "Los años pasan en calma.") } else { lines.join("\n\n") };
-        let scene = Scene { kind: SceneKind::Title, biome: 0, count: 0, look: None, seed: 11, lit: true };
+        let scene = Scene { kind: SceneKind::Title, biome: 0, count: 0, look: None, seed: 11, lit: true, home: HomeView::default() };
         self.show(Card {
             title: tr!("Generation {}", "Generación {}", self.world.generation),
             body,
@@ -1285,7 +1310,7 @@ impl Game {
     pub fn row_act(&mut self, act: RowAct) {
         self.notice.clear();
         match act {
-            RowAct::BuyHome | RowAct::BuyBiz(_) => self.estate_act(act),
+            RowAct::BuyHome | RowAct::BuyBiz(_) | RowAct::BuyFurn(_) => self.estate_act(act),
             RowAct::Use(i) => {
                 let it = self.h().pack.remove(i);
                 let d = it.def();
@@ -1799,8 +1824,35 @@ mod tests {
     }
 
     #[test]
+    fn inheritance_feud_outcomes() {
+        for pick in 0..3 {
+            let mut g = sample_family();
+            g.world.family_gold = 0;
+            g.h().gold = 100;
+            g.h().in_dungeon = false;
+            g.die(bi2("died of old age", "murió de viejo"));
+            g.advance_generation();
+            assert_eq!(g.world.children.len(), 2);
+            g.feud_card();
+            assert_eq!(g.card.choices.len(), 3);
+            g.choose(pick);
+            if pick == 0 {
+                // an even split still lets you choose the heir
+                g.choose(0);
+            }
+            assert!(g.hero.is_some(), "option {pick} left no heir");
+            assert_eq!(g.hero.as_ref().unwrap().age, 16);
+            if pick > 0 {
+                assert_eq!(g.world.rivals.len(), 1, "option {pick} should exile the sibling");
+            }
+        }
+    }
+
+    #[test]
     fn family_tree_shape() {
-        let g = sample_family();
+        let mut g = sample_family();
+        g.world.home = 3;
+        g.world.furnish = crate::state::ALL_FURN.to_vec();
         let rows = g.family_tree();
         // founder, 3 siblings, cousin, 2 siblings with the hero, hero's 2 children
         assert_eq!(rows.len(), 5);

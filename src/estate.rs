@@ -27,6 +27,27 @@ pub fn biz(b: Biz) -> BizDef {
     }
 }
 
+pub struct FurnDef {
+    pub name: L,
+    pub perk: L,
+    pub cost: u32,
+    /// Home level needed (1 hut, 2 cottage, 3 manor).
+    pub needs: u8,
+}
+
+pub fn furn(f: Furn) -> FurnDef {
+    match f {
+        Furn::Hearth => FurnDef { name: L("Stone hearth", "Hogar de piedra"), perk: L("A hot meal before every descent: you set out with a full belly.", "Una comida caliente antes de cada descenso: sales con el estómago lleno."), cost: 35, needs: 1 },
+        Furn::Cradle => FurnDef { name: L("Carved cradle", "Cuna tallada"), perk: L("Children come more often.", "Los hijos llegan más a menudo."), cost: 40, needs: 1 },
+        Furn::Shrine => FurnDef { name: L("Family shrine", "Altar familiar"), perk: L("Heirs grow up devout: +2 Faith (curses hurt less).", "Los herederos crecen devotos: +2 Fe (las maldiciones duelen menos)."), cost: 50, needs: 1 },
+        Furn::Larder => FurnDef { name: L("Stocked larder", "Despensa surtida"), perk: L("Dried Meat in your pack on every descent.", "Carne Seca en la mochila en cada descenso."), cost: 60, needs: 2 },
+        Furn::Bookshelf => FurnDef { name: L("Bookshelf", "Estantería"), perk: L("Heirs grow up reading: +2 Wits (they read attacks better).", "Los herederos crecen leyendo: +2 Ingenio (leen mejor los ataques)."), cost: 80, needs: 2 },
+        Furn::WeaponRack => FurnDef { name: L("Weapon rack", "Armero"), perk: L("Heirs start with an Iron Sword instead of a rusty one.", "Los herederos empiezan con una Espada de Hierro en vez de una oxidada."), cost: 90, needs: 2 },
+        Furn::Strongbox => FurnDef { name: L("Iron strongbox", "Cofre de hierro"), perk: L("If you die below, the family keeps all your gold, not half.", "Si mueres abajo, la familia conserva todo tu oro, no la mitad."), cost: 140, needs: 3 },
+        Furn::Portraits => FurnDef { name: L("Ancestor portraits", "Retratos de los ancestros"), perk: L("The ancestors watch over every heir: +2 Luck.", "Los ancestros velan por cada heredero: +2 Suerte."), cost: 120, needs: 3 },
+    }
+}
+
 pub fn home_name(level: u8) -> &'static str {
     match level {
         0 => L("no home", "sin hogar"),
@@ -85,7 +106,8 @@ impl Game {
         if income > 0 {
             self.note(tr!("A year passes. Your holdings bring in {} gold.", "Pasa un año. Tus negocios rinden {} de oro.", income));
         }
-        if has_spouse && kids < 4 && age < 50 && self.rng.chance(0.3) {
+        let birth = if self.world.has_furn(Furn::Cradle) { 0.5 } else { 0.3 };
+        if has_spouse && kids < 4 && age < 50 && self.rng.chance(birth) {
             let female = self.rng.chance(0.5);
             let name = given_name(&mut self.rng, female);
             let talent = *self.rng.pick(&ALL_TRAITS);
@@ -105,6 +127,15 @@ impl Game {
 
     /// Free supplies from family businesses at the start of each descent.
     pub fn descend_perks(&mut self) {
+        if self.world.has_furn(Furn::Hearth) {
+            let h = self.h();
+            h.hunger = HUNGER_MAX;
+            self.note(tr!("A hot meal by the family hearth fills you up.", "Una comida caliente junto al hogar familiar te llena."));
+        }
+        if self.world.has_furn(Furn::Larder) {
+            let t = self.give_id(ItemId::DriedMeat);
+            self.note(tr!("From the larder: {}", "De la despensa: {}", t));
+        }
         if self.world.has_biz(Biz::Bakery) {
             let t = self.give_id(ItemId::TravelRation);
             self.note(tr!("From the family bakery: {}", "De la panadería familiar: {}", t));
@@ -187,7 +218,8 @@ impl Game {
                     }
                     g.heal(4);
                     let kids = g.world.children.len();
-                    if kids < 4 && g.rng.chance(0.35) && g.h().age < 50 {
+                    let birth = if g.world.has_furn(Furn::Cradle) { 0.55 } else { 0.35 };
+                    if kids < 4 && g.rng.chance(birth) && g.h().age < 50 {
                         let female = g.rng.chance(0.5);
                         let name = given_name(&mut g.rng, female);
                         let talent = *g.rng.pick(&ALL_TRAITS);
@@ -199,8 +231,23 @@ impl Game {
                 }));
             }
         }
+        if self.world.children.len() >= 2 && !self.world.will {
+            let fee = 15;
+            choices.push(ch_req(
+                tr!("Write a will at the notary", "Redactar testamento ante notario"),
+                tr!("{} gold: your children will not fight over the inheritance", "{} de oro: tus hijos no pelearán por la herencia", fee),
+                gold >= fee,
+                move |g| {
+                    g.h().gold -= fee;
+                    g.world.will = true;
+                    g.estate_card();
+                    g.card.body = tr!("The notary seals your will with red wax. Your children will abide by it.\n\n{}", "El notario sella tu testamento con lacre rojo. Tus hijos lo respetarán.\n\n{}", g.card.body);
+                },
+            ));
+        }
         choices.push(ch(tr!("Back to the village square", "Volver a la plaza"), |g| g.town_card()));
-        let scene = self.scene(SceneKind::Village);
+        choices.truncate(5);
+        let scene = self.home_scene();
         self.show(Card { title: tr!("Home and family", "Hogar y familia"), body, scene, choices, tone: Tone::Calm, tick: false });
     }
 
@@ -215,6 +262,18 @@ impl Game {
                 buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", c), gold >= c, RowAct::BuyHome)],
             }),
             None => rows.push(Row { label: tr!("Home: {}", "Hogar: {}", home_name(home)), sub: home_perk(home).to_string(), buttons: vec![] }),
+        }
+        for (i, f) in ALL_FURN.iter().enumerate() {
+            let d = furn(*f);
+            let owned = self.world.has_furn(*f);
+            let (label, buttons) = if owned {
+                (tr!("{} (in your home)", "{} (en tu hogar)", d.name.t()), vec![])
+            } else if home < d.needs {
+                (d.name.t().to_string(), vec![(tr!("Needs {}", "Requiere {}", home_name(d.needs)), false, RowAct::BuyFurn(i))])
+            } else {
+                (d.name.t().to_string(), vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyFurn(i))])
+            };
+            rows.push(Row { label, sub: d.perk.t().to_string(), buttons });
         }
         for (i, b) in ALL_BIZ.iter().enumerate() {
             let d = biz(*b);
@@ -253,12 +312,164 @@ impl Game {
                     self.notice = tr!("The {} is yours. It stays in the family.", "La {} es tuya. Seguirá en la familia.", d.name.t());
                 }
             }
+            RowAct::BuyFurn(i) => {
+                let f = ALL_FURN[i];
+                let d = furn(f);
+                if self.h().gold >= d.cost && !self.world.has_furn(f) && self.world.home >= d.needs {
+                    self.h().gold -= d.cost;
+                    self.world.furnish.push(f);
+                    self.world.log(crate::i18n::both(format!("Gen {gen}: {me} added a {} to the home.", d.name.0), format!("Gen {gen}: {me} añadió: {} al hogar.", d.name.1)));
+                    self.notice = tr!("The {} now stands in your home.", "{}: ya está en tu hogar.", d.name.t());
+                    // show it off
+                    if self.card.scene.kind == SceneKind::Home {
+                        self.card.scene = self.home_scene();
+                    }
+                }
+            }
             _ => {}
         }
     }
 
-    /// After a death: pick which child carries on the name.
+    /// The home as the 3D view should show it, with whoever lives there now.
+    pub fn home_scene(&mut self) -> Scene {
+        let mut s = self.scene(SceneKind::Home);
+        let mut hv = HomeView { level: self.world.home, ..Default::default() };
+        for (i, f) in ALL_FURN.iter().enumerate() {
+            if self.world.has_furn(*f) {
+                hv.furn |= 1 << i;
+            }
+        }
+        let code = |age: u32, female: bool| (age.clamp(1, 127) as u8) | if female { 0x80 } else { 0 };
+        if let Some(h) = &self.hero {
+            hv.people[0] = code(h.age, h.female);
+            hv.n = 1;
+            hv.people[1] = code(h.age.saturating_sub(1), !h.female);
+            if self.world.spouse.is_some() {
+                hv.n = 2;
+            }
+            for c in self.world.children.iter().take(4) {
+                if hv.n == 1 {
+                    // keep slot 1 for a spouse: children start at 2
+                    hv.n = 2;
+                    hv.people[1] = 0;
+                }
+                hv.people[hv.n as usize] = code(h.age.saturating_sub(c.born_at), c.female);
+                hv.n += 1;
+            }
+        }
+        s.seed = 0x40_4E ^ self.world.generation as u64;
+        s.home = hv;
+        s
+    }
+
+    /// After a death: with several children and no will, they may fight over the inheritance.
     pub fn heir_card(&mut self) {
+        let n = self.world.children.len();
+        if n == 0 {
+            return self.new_hero(None);
+        }
+        let mut p = 0.25 + 0.15 * (n as f32 - 2.0);
+        if self.world.businesses.len() >= 2 || self.world.home >= 3 {
+            p += 0.1;
+        }
+        if n >= 2 && !self.world.will && self.rng.chance(p) {
+            return self.feud_card();
+        }
+        self.heir_pick();
+    }
+
+    pub(crate) fn feud_card(&mut self) {
+        let kids = self.world.children.clone();
+        let eldest = (0..kids.len()).max_by_key(|&i| kids[i].born_at).unwrap_or(0);
+        let gold = self.world.family_gold;
+        let names: Vec<String> = kids.iter().map(|c| c.name.clone()).collect();
+        let mut body = tr!(
+            "No will was left. At the graveside {} start to quarrel over the {} gold",
+            "No hubo testamento. Junto a la tumba, {} empiezan a discutir por los {} de oro",
+            names.join(", "),
+            gold
+        );
+        if !self.world.businesses.is_empty() {
+            body.push_str(&tr!(" and the family businesses", " y los negocios familiares"));
+        }
+        body.push_str(&tr!(". Old grudges come out. Someone has to decide.", ". Salen viejos rencores. Alguien tiene que decidir."));
+        let gen = self.world.generation;
+        let choices = vec![
+            ch_req(
+                tr!("Split everything evenly", "Repartirlo todo a partes iguales"),
+                tr!("peace, but each child takes a share (and maybe a business)", "paz, pero cada hijo se lleva su parte (y quizá un negocio)"),
+                true,
+                move |g| {
+                    let n = g.world.children.len() as u32;
+                    g.world.family_gold /= n.max(1);
+                    let mut lost = String::new();
+                    if g.world.businesses.len() >= 2 {
+                        let i = g.rng.range(0, g.world.businesses.len() as i32 - 1) as usize;
+                        let b = g.world.businesses.remove(i);
+                        lost = tr!(" One sibling takes the {} as their share.", " Un hermano se queda la {} como su parte.", biz(b).name.t());
+                    }
+                    g.world.log(bi!("Gen {}: the children split the inheritance evenly.", "Gen {}: los hijos repartieron la herencia a partes iguales.", gen));
+                    g.heir_pick();
+                    g.card.body = tr!("The estate is divided in fair shares.{}\n\n{}", "La herencia se divide en partes justas.{}\n\n{}", lost, g.card.body);
+                },
+            ),
+            ch_req(
+                tr!("Back the eldest, {}", "Apoyar al mayor, {}", kids[eldest].name),
+                tr!("keeps everything; the others leave in anger", "lo conserva todo; los demás se marchan con rencor"),
+                true,
+                move |g| {
+                    let heir = g.world.children[eldest].clone();
+                    let rest: Vec<String> = g.world.children.iter().enumerate().filter(|(i, _)| *i != eldest).map(|(_, c)| c.name.clone()).collect();
+                    g.exile(&rest);
+                    g.new_hero(Some(heir));
+                },
+            ),
+            ch_req(
+                tr!("Let them settle it themselves", "Que lo resuelvan entre ellos"),
+                tr!("the strongest wins, the lawyers take 40%, the house may suffer", "gana el más fuerte, los abogados se quedan un 40% y la casa puede sufrir"),
+                true,
+                move |g| {
+                    let w = g.rng.range(0, g.world.children.len() as i32 - 1) as usize;
+                    let heir = g.world.children[w].clone();
+                    let hn = heir.name.clone();
+                    let rest: Vec<String> = g.world.children.iter().enumerate().filter(|(i, _)| *i != w).map(|(_, c)| c.name.clone()).collect();
+                    g.world.family_gold = g.world.family_gold * 6 / 10;
+                    let mut broken = String::new();
+                    if !g.world.furnish.is_empty() && g.rng.chance(0.4) {
+                        let i = g.rng.range(0, g.world.furnish.len() as i32 - 1) as usize;
+                        let f = g.world.furnish.remove(i);
+                        broken = tr!(" In the brawl the {} is smashed.", " En la pelea se rompe: {}.", furn(f).name.t());
+                    }
+                    g.exile(&rest);
+                    g.new_hero(Some(heir));
+                    g.card.body = tr!("Fists, lawyers and slammed doors. {} comes out on top.{}\n\n{}", "Puñetazos, abogados y portazos. {} sale vencedor.{}\n\n{}", hn, broken, g.card.body);
+                },
+            ),
+        ];
+        let scene = self.home_scene();
+        self.show(Card { title: tr!("The inheritance feud", "La disputa por la herencia"), body, scene, choices, tone: Tone::Grim, tick: false });
+    }
+
+    /// Siblings who lost a feud leave the village and hold a grudge.
+    fn exile(&mut self, names: &[String]) {
+        if names.is_empty() {
+            return;
+        }
+        let gen = self.world.generation;
+        let fam = self.world.family.clone();
+        let full: Vec<String> = names.iter().map(|n| format!("{n} {fam}")).collect();
+        self.world.log(crate::i18n::both(
+            format!("Gen {gen}: {} left Glutbach, swearing to take back what is theirs.", full.join(", ")),
+            format!("Gen {gen}: {} se marcharon de Glutbach jurando recuperar lo suyo.", full.join(", ")),
+        ));
+        self.world.rivals.extend(full);
+        if self.world.rivals.len() > 6 {
+            self.world.rivals.remove(0);
+        }
+    }
+
+    /// Pick which child carries on the name.
+    pub fn heir_pick(&mut self) {
         let kids = self.world.children.clone();
         if kids.is_empty() {
             return self.new_hero(None);
@@ -308,3 +519,4 @@ fn home_name_l(level: u8) -> L {
         _ => L("a manor", "una mansión"),
     }
 }
+
