@@ -60,6 +60,15 @@ obsidian on a lava river, jade idols in a trapped hall) and its own music.
 Beating a guardian opens the next realm for the whole family; later heirs can take the family
 route straight there.
 
+## Party
+
+Grown children (16+) can come along for free, but if they fall the family loses an heir.
+Cousins, uncles, aunts, nephews and in-laws in the village (re-rolled each generation) ask a
+wage at every descent; whoever you cannot pay stays home. Up to 3 companions. Each adds a blow
+when you strike and may take a hit meant for you; at 0 health they die and enter the chronicle.
+The deep realms are built for a party: the Rimefrost needs 1 companion, the Molten Forge 2 and
+the Sunken Temple 3, and their enemies have 30% more health per realm past the Vault.
+
 ## The world evolves (the core)
 
 Everything below is saved and changes between generations:
