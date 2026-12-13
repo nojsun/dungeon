@@ -14,16 +14,15 @@ pub struct BizDef {
     pub name: L,
     pub perk: L,
     pub cost: u32,
-    pub income: u32,
 }
 
 pub fn biz(b: Biz) -> BizDef {
     match b {
-        Biz::Bakery => BizDef { name: L("Bakery", "Panadería"), perk: L("A free Travel Ration every time you descend.", "Una Ración de Viaje gratis cada vez que desciendes."), cost: 120, income: 4 },
-        Biz::Apothecary => BizDef { name: L("Apothecary", "Botica"), perk: L("A free Healing Draught every descent. Herbs sell for 30% more.", "Un Tónico Curativo gratis en cada descenso. Las hierbas se venden un 30% más caras."), cost: 200, income: 5 },
-        Biz::Smithy => BizDef { name: L("Smithy", "Herrería"), perk: L("Gear upgrades cost 30% less.", "Las mejoras de equipo cuestan un 30% menos."), cost: 260, income: 6 },
-        Biz::TradingHouse => BizDef { name: L("Trading House", "Casa de Comercio"), perk: L("Your own market: sell for 20% more, buy for 15% less.", "Tu propio mercado: vendes un 20% más caro y compras un 15% más barato."), cost: 320, income: 8 },
-        Biz::Tavern => BizDef { name: L("Tavern", "Taberna"), perk: L("The best income in the village.", "Los mejores ingresos de la aldea."), cost: 180, income: 12 },
+        Biz::Bakery => BizDef { name: L("Bakery", "Panadería"), perk: L("A free Travel Ration every time you descend.", "Una Ración de Viaje gratis cada vez que desciendes."), cost: 120 },
+        Biz::Apothecary => BizDef { name: L("Apothecary", "Botica"), perk: L("A free Healing Draught every descent. Herbs sell for 30% more.", "Un Tónico Curativo gratis en cada descenso. Las hierbas se venden un 30% más caras."), cost: 200 },
+        Biz::Smithy => BizDef { name: L("Smithy", "Herrería"), perk: L("Gear upgrades cost 30% less.", "Las mejoras de equipo cuestan un 30% menos."), cost: 260 },
+        Biz::TradingHouse => BizDef { name: L("Trading House", "Casa de Comercio"), perk: L("Your own market: sell for 20% more, buy for 15% less.", "Tu propio mercado: vendes un 20% más caro y compras un 15% más barato."), cost: 320 },
+        Biz::Tavern => BizDef { name: L("Tavern", "Taberna"), perk: L("The best income in the village.", "Los mejores ingresos de la aldea."), cost: 180 },
     }
 }
 
@@ -86,16 +85,174 @@ impl Game {
         }
     }
 
+    /// A rough yearly income for the cards: shops at their current setup, plus manor rents.
     pub fn year_income(&self) -> u32 {
-        let mut g: u32 = self.world.businesses.iter().map(|b| biz(*b).income).sum();
+        let mut g: i32 = self.world.businesses.iter().map(|b| self.shop_forecast(*b)).sum();
         if self.world.home >= 3 {
             g += 10;
         }
-        g
+        g.max(0) as u32
+    }
+
+    fn shop_state(&self, b: Biz) -> Shop {
+        self.world.shops.iter().find(|s| s.biz == b).copied().unwrap_or(Shop { biz: b, level: 1, staff: 0, price: 1, goods: 0, earned: 0 })
+    }
+
+    /// Goods made in a year, how much of the stock sells, and the price of one unit.
+    fn shop_numbers(&self, s: &Shop) -> (u32, f32, f32) {
+        let (base, unit) = product(s.biz);
+        let made = base * s.level as u32 + base * s.staff as u32 / 2;
+        let sell_frac = [1.0, 0.75, 0.45][s.price as usize % 3];
+        let mut p = unit * [0.7, 1.0, 1.5][s.price as usize % 3] * self.world.product_demand(s.biz);
+        if self.world.has_event(WorldEventKind::GuildTax) {
+            p *= 0.8;
+        }
+        (made, sell_frac, p)
+    }
+
+    pub fn shop_forecast(&self, b: Biz) -> i32 {
+        let s = self.shop_state(b);
+        let (made, frac, p) = self.shop_numbers(&s);
+        ((made as f32 * frac * p) as i32) - wage(&s) as i32
+    }
+
+    /// One year of trade: returns (sold, net gold).
+    fn shop_year(&mut self, b: Biz) -> (u32, i32) {
+        let s = self.shop_state(b);
+        let (made, frac, p) = self.shop_numbers(&s);
+        let stock = s.goods + made;
+        let sold = (stock as f32 * frac).round() as u32;
+        let left = stock - sold;
+        // bread and ale go stale; tools and tonics keep
+        let keep = if matches!(b, Biz::Bakery | Biz::Tavern) { left / 3 } else { left.min(30) };
+        let net = (sold as f32 * p) as i32 - wage(&s) as i32;
+        let sh = self.world.shop(b);
+        sh.goods = keep;
+        sh.earned += net.max(0) as u32;
+        (sold, net)
+    }
+
+    pub fn shop_rows(&self) -> Vec<Row> {
+        let gold = self.hero.as_ref().map(|h| h.gold).unwrap_or(0);
+        let mut rows = vec![];
+        if self.world.businesses.is_empty() {
+            rows.push(Row { icon: None, label: tr!("No businesses yet", "Aún no tienes negocios"), sub: tr!("Buy one in the Property tab, then run it from here.", "Compra uno en la pestaña Propiedades y dirígelo desde aquí."), buttons: vec![] });
+            return rows;
+        }
+        for (i, b) in self.world.businesses.iter().enumerate() {
+            let s = self.shop_state(*b);
+            let d = biz(*b);
+            let (made, _, p) = self.shop_numbers(&s);
+            let (pname, _) = product_name(*b);
+            rows.push(Row {
+                icon: Some(Item::new(product_icon(*b))),
+                label: tr!("{} (level {}, {} workers)", "{} (nivel {}, {} empleados)", d.name.t(), s.level, s.staff),
+                sub: tr!(
+                    "Makes {} {} a year, {} in stock. About {} gold a year after wages. Earned so far: {}.",
+                    "Produce {} {} al año, {} en almacén. Unos {} de oro al año tras salarios. Ganado hasta ahora: {}.",
+                    made,
+                    pname,
+                    s.goods,
+                    self.shop_forecast(*b),
+                    s.earned
+                ),
+                buttons: vec![(tr!("Work a shift", "Trabajar"), true, RowAct::ShopWork(i))],
+            });
+            let price_names = [tr!("Cheap", "Barato"), tr!("Fair", "Justo"), tr!("Dear", "Caro")];
+            rows.push(Row {
+                icon: None,
+                label: tr!("   Prices: {} ({:.1} gold each)", "   Precios: {} ({:.1} de oro cada uno)", price_names[s.price as usize % 3], p),
+                sub: tr!("Cheap sells everything, dear sells less but for more.", "Barato lo vende todo; caro vende menos pero por más."),
+                buttons: vec![("<".into(), s.price > 0, RowAct::ShopPrice(i, false)), (">".into(), s.price < 2, RowAct::ShopPrice(i, true))],
+            });
+            let mut b2 = vec![];
+            if s.level < 3 {
+                let c = upgrade_cost(*b, s.level);
+                b2.push((tr!("Expand: {}", "Ampliar: {}", c), gold >= c, RowAct::ShopUpgrade(i)));
+            }
+            if s.staff < s.level + 1 {
+                let c = hire_cost(&s);
+                b2.push((tr!("Hire: {}", "Contratar: {}", c), gold >= c, RowAct::ShopHire(i)));
+            }
+            rows.push(Row {
+                icon: None,
+                label: tr!("   Grow the {}", "   Hacer crecer: {}", d.name.t()),
+                sub: tr!("Expanding doubles what you make. Each worker adds half and costs {} gold a year.", "Ampliar duplica la producción. Cada empleado añade la mitad y cuesta {} de oro al año.", WAGE),
+                buttons: b2,
+            });
+        }
+        rows
+    }
+
+    pub fn shop_act(&mut self, act: RowAct) {
+        match act {
+            RowAct::ShopWork(i) => {
+                let Some(&b) = self.world.businesses.get(i) else { return };
+                let h = self.hero.as_ref().unwrap();
+                let skill = match b {
+                    Biz::Bakery | Biz::Smithy => h.might,
+                    Biz::Apothecary => h.wits,
+                    Biz::TradingHouse => (h.wits + h.luck) / 2,
+                    Biz::Tavern => h.luck,
+                };
+                let s = self.shop_state(b);
+                let (base, _) = product(b);
+                let (_, _, p) = self.shop_numbers(&Shop { price: 1, ..s });
+                let made = (base * s.level as u32).div_ceil(2) + (skill.max(0) as u32) / 2;
+                let gold = ((made as f32 * p) * (1.0 + skill as f32 * 0.05)).round() as u32;
+                // a shift takes a season and a meal
+                for _ in 0..3 {
+                    self.life_tick();
+                }
+                let h = self.h();
+                h.hunger = (h.hunger - 1).max(0);
+                h.gold += gold;
+                h.earned += gold;
+                self.world.shop(b).earned += gold;
+                let (pname, _) = product_name(b);
+                self.notice = tr!("You work a long shift: {} {} sold for {} gold.", "Trabajas un turno largo: vendes {} {} por {} de oro.", made, pname, gold);
+            }
+            RowAct::ShopPrice(i, up) => {
+                if let Some(&b) = self.world.businesses.get(i) {
+                    let s = self.world.shop(b);
+                    s.price = if up { (s.price + 1).min(2) } else { s.price.saturating_sub(1) };
+                }
+            }
+            RowAct::ShopUpgrade(i) => {
+                if let Some(&b) = self.world.businesses.get(i) {
+                    let lvl = self.shop_state(b).level;
+                    let c = upgrade_cost(b, lvl);
+                    if lvl < 3 && self.h().gold >= c {
+                        self.h().gold -= c;
+                        self.world.shop(b).level += 1;
+                        self.notice = tr!("Builders extend the {}.", "Los albañiles amplían: {}.", biz(b).name.t());
+                    }
+                }
+            }
+            RowAct::ShopHire(i) => {
+                if let Some(&b) = self.world.businesses.get(i) {
+                    let s = self.shop_state(b);
+                    let c = hire_cost(&s);
+                    if s.staff < s.level + 1 && self.h().gold >= c {
+                        self.h().gold -= c;
+                        self.world.shop(b).staff += 1;
+                        let female = self.rng.chance(0.5);
+                        let n = given_name(&mut self.rng, female);
+                        self.notice = tr!("{} joins the {}.", "{} entra a trabajar: {}.", n, biz(b).name.t());
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn year_tick(&mut self) {
-        let income = self.year_income();
+        let mut income: i32 = if self.world.home >= 3 { 10 } else { 0 };
+        let owned = self.world.businesses.clone();
+        for b in owned {
+            income += self.shop_year(b).1;
+        }
+        let income = income.max(0) as u32;
         let has_spouse = self.world.spouse.is_some();
         let kids = self.world.children.len();
         let h = self.h();
@@ -286,7 +443,7 @@ impl Game {
             rows.push(Row {
                 icon: None,
                 label: if owned { tr!("{} (yours)", "{} (tuya)", d.name.t()) } else { d.name.t().to_string() },
-                sub: tr!("{} +{} gold a year.", "{} +{} de oro al año.", d.perk.t(), d.income),
+                sub: tr!("{} About {} gold a year to start; run it from the Business tab.", "{} Unos {} de oro al año al empezar; dirígelo desde la pestaña Negocios.", d.perk.t(), self.shop_forecast(*b)),
                 buttons: if owned { vec![] } else { vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyBiz(i))] },
             });
         }
@@ -429,6 +586,7 @@ impl Game {
                     if g.world.businesses.len() >= 2 {
                         let i = g.rng.range(0, g.world.businesses.len() as i32 - 1) as usize;
                         let b = g.world.businesses.remove(i);
+                        g.world.shops.retain(|s| s.biz != b);
                         lost = tr!(" One sibling takes the {} as their share.", " Un hermano se queda la {} como su parte.", biz(b).name.t());
                     }
                     g.world.log(bi!("Gen {}: the children split the inheritance evenly.", "Gen {}: los hijos repartieron la herencia a partes iguales.", gen));
@@ -524,6 +682,7 @@ impl Game {
         if self.world.has_event(WorldEventKind::WarlordRaids) && !self.world.businesses.is_empty() && self.rng.chance(0.35) {
             let i = self.rng.range(0, self.world.businesses.len() as i32 - 1) as usize;
             let b = self.world.businesses.remove(i);
+            self.world.shops.retain(|s| s.biz != b);
             out.push(tr!("Raiders burned the family {} to the ground.", "Los saqueadores quemaron la {} familiar hasta los cimientos.", biz(b).name.t()));
         }
         let income = self.year_income() * 5;
@@ -543,3 +702,52 @@ fn home_name_l(level: u8) -> L {
     }
 }
 
+
+pub const WAGE: u32 = 5;
+
+fn wage(s: &Shop) -> u32 {
+    s.staff as u32 * WAGE
+}
+
+/// Yearly units made per level, and the fair price of one unit.
+fn product(b: Biz) -> (u32, f32) {
+    match b {
+        Biz::Bakery => (16, 1.2),
+        Biz::Apothecary => (5, 4.0),
+        Biz::Smithy => (3, 7.0),
+        Biz::TradingHouse => (6, 4.5),
+        Biz::Tavern => (18, 1.3),
+    }
+}
+
+fn product_name(b: Biz) -> (&'static str, ()) {
+    (
+        match b {
+            Biz::Bakery => L("loaves", "hogazas"),
+            Biz::Apothecary => L("tonics", "tónicos"),
+            Biz::Smithy => L("tools", "herramientas"),
+            Biz::TradingHouse => L("bales of goods", "fardos de mercancía"),
+            Biz::Tavern => L("tankards", "jarras"),
+        }
+        .t(),
+        (),
+    )
+}
+
+fn product_icon(b: Biz) -> ItemId {
+    match b {
+        Biz::Bakery => ItemId::StaleBread,
+        Biz::Apothecary => ItemId::Draught,
+        Biz::Smithy => ItemId::IronSword,
+        Biz::TradingHouse => ItemId::TravelRation,
+        Biz::Tavern => ItemId::Honeycomb,
+    }
+}
+
+fn upgrade_cost(b: Biz, level: u8) -> u32 {
+    biz(b).cost * 6 / 10 * level as u32
+}
+
+fn hire_cost(s: &Shop) -> u32 {
+    20 + 15 * s.staff as u32
+}

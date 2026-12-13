@@ -100,6 +100,22 @@ pub struct World {
     /// Kin who left in anger after a feud; they may turn up in the dungeon.
     #[nserde(default)]
     pub rivals: Vec<String>,
+    /// How each family business is run.
+    #[nserde(default)]
+    pub shops: Vec<Shop>,
+}
+
+/// A family business as it is run: size, workers, pricing and unsold goods.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
+pub struct Shop {
+    pub biz: Biz,
+    /// 1..=3
+    pub level: u8,
+    pub staff: u8,
+    /// 0 cheap, 1 fair, 2 dear
+    pub price: u8,
+    pub goods: u32,
+    pub earned: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
@@ -249,6 +265,7 @@ impl World {
             furnish: vec![],
             will: false,
             rivals: vec![],
+            shops: vec![],
         }
     }
 
@@ -264,6 +281,15 @@ impl World {
         self.businesses.contains(&b)
     }
 
+    /// The running state of an owned business (created on first use for older saves).
+    pub fn shop(&mut self, b: Biz) -> &mut Shop {
+        if let Some(i) = self.shops.iter().position(|s| s.biz == b) {
+            return &mut self.shops[i];
+        }
+        self.shops.push(Shop { biz: b, level: 1, staff: 0, price: 1, goods: 0, earned: 0 });
+        self.shops.last_mut().unwrap()
+    }
+
     pub fn flag(&self, f: &str) -> bool {
         self.flags.iter().any(|x| x == f)
     }
@@ -272,6 +298,25 @@ impl World {
         if !self.flag(f) {
             self.flags.push(f.to_string());
         }
+    }
+
+    /// How world events move demand for what each business sells.
+    pub fn product_demand(&self, b: Biz) -> f32 {
+        let mut m = 1.0;
+        for e in &self.events {
+            m *= match (b, e.kind) {
+                (Biz::Bakery, WorldEventKind::Drought) => 1.8,
+                (Biz::Bakery, WorldEventKind::Bounty) => 0.6,
+                (Biz::Apothecary, WorldEventKind::SporeBloom) => 1.7,
+                (Biz::Smithy, WorldEventKind::WarlordRaids) => 1.6,
+                (Biz::Smithy, WorldEventKind::EmpireRise) => 1.3,
+                (Biz::TradingHouse, WorldEventKind::RelicFever | WorldEventKind::ProspectorRush) => 1.3,
+                (Biz::Tavern, WorldEventKind::ProspectorRush | WorldEventKind::EmpireRise) => 1.4,
+                (Biz::Tavern, WorldEventKind::WarlordRaids) => 0.7,
+                _ => 1.0,
+            };
+        }
+        m
     }
 
     pub fn has_event(&self, k: WorldEventKind) -> bool {

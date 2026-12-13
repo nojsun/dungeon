@@ -109,6 +109,8 @@ pub enum Overlay {
     Estate,
     /// The character creator.
     Look,
+    /// Running the family businesses.
+    Shops,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -128,6 +130,10 @@ pub enum RowAct {
     /// Step one appearance part forward (true) or back.
     Look(usize, bool),
     LookRandom,
+    ShopWork(usize),
+    ShopPrice(usize, bool),
+    ShopUpgrade(usize),
+    ShopHire(usize),
 }
 
 pub struct Row {
@@ -1335,6 +1341,7 @@ impl Game {
                 }
             }
             Overlay::Estate => rows = self.estate_rows(),
+            Overlay::Shops => rows = self.shop_rows(),
             Overlay::Look => {
                 let look = h.look;
                 for (i, (part, opts)) in LOOK_PARTS.iter().enumerate() {
@@ -1357,6 +1364,7 @@ impl Game {
         self.notice.clear();
         match act {
             RowAct::BuyHome | RowAct::BuyBiz(_) | RowAct::BuyFurn(_) => self.estate_act(act),
+            RowAct::ShopWork(_) | RowAct::ShopPrice(..) | RowAct::ShopUpgrade(_) | RowAct::ShopHire(_) => self.shop_act(act),
             RowAct::Look(part, fwd) => {
                 let n = LOOK_PARTS[part].1.len() as u8;
                 let h = self.h();
@@ -1883,6 +1891,24 @@ mod tests {
     }
 
     #[test]
+    fn running_a_business() {
+        let mut g = sample_family();
+        g.world.businesses = vec![crate::state::Biz::Bakery];
+        g.h().gold = 500;
+        g.h().in_dungeon = false;
+        let before = g.h().gold;
+        g.row_act(RowAct::ShopWork(0));
+        assert!(g.h().gold > before, "a shift should earn money");
+        g.row_act(RowAct::ShopUpgrade(0));
+        g.row_act(RowAct::ShopHire(0));
+        assert_eq!(g.world.shops[0].level, 2);
+        assert_eq!(g.world.shops[0].staff, 1);
+        assert!(g.year_income() > 0);
+        let rows = g.shop_rows();
+        assert_eq!(rows.len(), 3);
+    }
+
+    #[test]
     fn inheritance_feud_outcomes() {
         for pick in 0..3 {
             let mut g = sample_family();
@@ -1912,6 +1938,8 @@ mod tests {
         let mut g = sample_family();
         g.world.home = 3;
         g.world.furnish = crate::state::ALL_FURN.to_vec();
+        g.world.businesses = vec![crate::state::Biz::Bakery, crate::state::Biz::Tavern];
+        g.h().gold = 400;
         let rows = g.family_tree();
         // founder, 3 siblings, cousin, 2 siblings with the hero, hero's 2 children
         assert_eq!(rows.len(), 5);

@@ -602,7 +602,11 @@ impl Ui {
             ],
             Overlay::Pack | Overlay::Buy | Overlay::Sell | Overlay::Smith => vec![(Overlay::Pack, tr!("Pack", "Mochila"))],
             Overlay::Chronicle | Overlay::Tree => vec![(Overlay::Chronicle, tr!("Chronicle", "Crónica")), (Overlay::Tree, tr!("Family", "Familia"))],
-            Overlay::Estate | Overlay::Look => vec![(Overlay::Estate, tr!("Property", "Propiedades")), (Overlay::Look, tr!("Appearance", "Aspecto"))],
+            Overlay::Estate | Overlay::Look | Overlay::Shops => vec![
+                (Overlay::Estate, tr!("Property", "Propiedades")),
+                (Overlay::Shops, tr!("Business", "Negocios")),
+                (Overlay::Look, tr!("Looks", "Aspecto")),
+            ],
             Overlay::None => vec![],
         };
         let ts = Self::size(u, 11.0);
