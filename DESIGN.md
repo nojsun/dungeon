@@ -13,8 +13,10 @@ the marks your ancestors left.
 2. **Dungeon**: rooms are cards (forks, doors, altars, chests, prisoners, shrines, resources,
    corpses, merchants...). Every 3-4 rooms there are stairs; every 4 depths a realm gate and its
    guardian.
-3. **Leave any time**: climbing out costs as much food as you have eaten so far this dive. If you
-   cannot pay, you may find something to eat (luck), or starve on the way.
+3. **Leave any time**: climbing out costs half the food you have eaten so far this dive (the way
+   up is known), one less with a rope and one less on a level of the family map. Each meal you
+   are short costs 2 health unless you find something to eat (luck), but the climb never kills:
+   at worst you crawl out with 1 health.
 4. **Sell** the haul, upgrade gear, buy property, start a family.
 5. **Death** (combat, starvation, spores, curse, old age) passes a generation.
 

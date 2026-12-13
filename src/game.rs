@@ -1074,20 +1074,27 @@ impl Game {
         if !h.in_dungeon || self.combat.is_some() || self.card.title.is_empty() {
             return;
         }
-        let cost = h.food_used as i32;
+        let cost = self.climb_cost();
+        let h = self.hero.as_ref().unwrap();
         let hunger = h.hunger;
         let food_in_pack: i32 = h.pack.iter().map(|i| i.def().food).sum();
         let mut body = tr!(
-            "The climb back costs as much food as the way down: {}. You have {} food in your belly and {} more in your pack.",
-            "Subir cuesta tanta comida como bajar: {}. Tienes {} de comida en el estómago y {} más en la mochila.",
+            "The way up is known and quicker than the way down: it costs {} food (half of the {} you have eaten down here). You have {} in your belly and {} more in your pack.",
+            "El camino de subida es conocido y más rápido que la bajada: cuesta {} de comida (la mitad de los {} que has comido aquí abajo). Tienes {} en el estómago y {} más en la mochila.",
             cost,
+            h.food_used,
             hunger,
             food_in_pack
         );
-        if cost > hunger + food_in_pack {
+        if h.has(ItemId::Rope) || self.mapped(h.depth) {
+            body.push_str(&tr!(" (Your rope or family map already shortens the climb.)", " (Tu cuerda o el mapa familiar ya acortan la subida.)"));
+        }
+        let short = cost - hunger - food_in_pack;
+        if short > 0 {
             body.push_str(&tr!(
-                "\n\nIt is not enough. You may starve on the way up, unless you find something to eat.",
-                "\n\nNo es suficiente. Podrías morir de hambre al subir, salvo que encuentres algo que comer."
+                "\n\nYou are {} food short. Each missing meal costs about 2 health on the climb, but you will crawl out alive.",
+                "\n\nTe faltan {} de comida. Cada comida que falte cuesta unos 2 de salud al subir, pero saldrás arrastrándote con vida.",
+                short
             ));
         }
         // keep the current room so "stay" can return to it
@@ -1112,8 +1119,22 @@ impl Game {
         });
     }
 
+    /// Food the climb to the surface costs: half of what was eaten on the way down, less one
+    /// for a rope (shafts straight up) and one if this level is on the family map.
+    pub fn climb_cost(&self) -> i32 {
+        let Some(h) = &self.hero else { return 0 };
+        let mut c = (h.food_used as i32 + 1) / 2;
+        if h.has(ItemId::Rope) {
+            c -= 1;
+        }
+        if self.mapped(h.depth) {
+            c -= 1;
+        }
+        c.max(0)
+    }
+
     fn climb_out(&mut self) {
-        let mut cost = self.h().food_used as i32;
+        let mut cost = self.climb_cost();
         let mut lines = vec![];
         // spend the belly first, then eat from the pack (cheapest food first)
         let h = self.h();
@@ -1135,22 +1156,25 @@ impl Game {
             lines.push(tr!("You eat the {} on the way.", "Te comes {} por el camino.", it.name()));
         }
         let depth = self.h().depth;
+        let mut lost = 0;
         while cost > 0 {
             let luck = self.h().luck;
-            if self.rng.chance(0.12 + luck as f32 * 0.015) {
+            if self.rng.chance(0.2 + luck as f32 * 0.02) {
                 lines.push(tr!(
                     "You find a nest of beetles and eat them raw. It is enough to keep going.",
                     "Encuentras un nido de escarabajos y te los comes crudos. Basta para seguir."
                 ));
             } else {
-                self.hurt(3, bi!("starved on the long climb out", "murió de hambre en la larga subida"));
-                if self.h().hp <= 0 {
-                    self.h().depth = (depth / 2).max(1);
-                    return;
-                }
-                lines.push(tr!("Hunger gnaws at you as you climb. (-3 health)", "El hambre te roe mientras subes. (-3 salud)"));
+                // the climb weakens you but never kills: you crawl out at worst with 1 health
+                let h = self.h();
+                let before = h.hp;
+                h.hp = (h.hp - 2).max(1);
+                lost += before - h.hp;
             }
             cost -= 1;
+        }
+        if lost > 0 {
+            lines.push(tr!("Hunger gnaws at you all the way up. (-{} health)", "El hambre te roe durante toda la subida. (-{} salud)", lost));
         }
         let h = self.h();
         h.in_dungeon = false;
@@ -2210,6 +2234,31 @@ mod tests {
         g.open_rename(RenameTarget::Family);
         g.rename_text = "X".into();
         assert!(!g.rename_commit());
+    }
+
+    #[test]
+    fn climbing_out_is_survivable() {
+        let mut g = sample_family();
+        g.descend(1);
+        let h = g.h();
+        h.food_used = 9;
+        h.hunger = 0;
+        h.hp = 3;
+        h.pack.retain(|i| i.def().food == 0);
+        h.pack.retain(|i| i.id != ItemId::Rope);
+        assert_eq!(g.climb_cost(), 5);
+        g.climb_out();
+        let h = g.h();
+        assert!(!h.in_dungeon, "the hero should reach the surface");
+        assert!(h.hp >= 1);
+        // a rope shortens the climb
+        g.h().pack.push(Item::new(ItemId::Rope));
+        g.h().food_used = 4;
+        g.h().in_dungeon = true;
+        g.world.map_deep = 0;
+        assert_eq!(g.climb_cost(), 1);
+        g.world.map_deep = 5;
+        assert_eq!(g.climb_cost(), 0, "a mapped level shortens it again");
     }
 
     #[test]
