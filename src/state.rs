@@ -1,7 +1,7 @@
 //! Persistent state: the world (survives every death) and the current hero.
 
 use crate::data::*;
-use crate::i18n::pick;
+use crate::i18n::{pick, L};
 use crate::rng::Rng;
 use nanoserde::{DeJson, SerJson};
 
@@ -127,6 +127,79 @@ pub enum Biz {
 
 pub const ALL_BIZ: [Biz; 5] = [Biz::Bakery, Biz::Apothecary, Biz::Smithy, Biz::TradingHouse, Biz::Tavern];
 
+/// How a person looks: one preset index per category (see `LOOK_PARTS`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, SerJson, DeJson)]
+pub struct Appearance {
+    pub hair: u8,
+    pub hair_col: u8,
+    pub beard: u8,
+    pub outfit: u8,
+    pub outfit_col: u8,
+    pub hat: u8,
+    pub skin: u8,
+    /// False for saves made before appearances existed: roll one from the name.
+    pub set: bool,
+}
+
+/// Category names and their presets, for the character creator.
+pub const LOOK_PARTS: [(L, &[L]); 7] = [
+    (L("Hair", "Pelo"), &[L("Bald", "Calvo"), L("Cropped", "Corto"), L("Long", "Largo"), L("Braids", "Trenzas"), L("Topknot", "Moño"), L("Wild", "Salvaje")]),
+    (L("Hair colour", "Color de pelo"), &[L("Black", "Negro"), L("Brown", "Castaño"), L("Auburn", "Cobrizo"), L("Blond", "Rubio"), L("Ash", "Ceniza"), L("White", "Blanco")]),
+    (L("Beard", "Barba"), &[L("None", "Ninguna"), L("Stubble", "Rala"), L("Short", "Corta"), L("Long", "Larga"), L("Forked", "Partida")]),
+    (L("Outfit", "Ropa"), &[L("Tunic", "Túnica"), L("Robe", "Hábito"), L("Leather coat", "Abrigo de cuero"), L("Gown", "Vestido"), L("Mail and tabard", "Malla y tabardo")]),
+    (L("Colours", "Colores"), &[L("Blue", "Azul"), L("Red", "Rojo"), L("Green", "Verde"), L("Brown", "Marrón"), L("Purple", "Púrpura"), L("Grey", "Gris")]),
+    (L("Hat", "Sombrero"), &[L("None", "Ninguno"), L("Hood", "Capucha"), L("Wizard hat", "Sombrero de mago"), L("Cap", "Gorro"), L("Iron helm", "Yelmo")]),
+    (L("Skin", "Piel"), &[L("Fair", "Clara"), L("Rosy", "Rosada"), L("Olive", "Oliva"), L("Tan", "Morena"), L("Deep", "Oscura")]),
+];
+
+impl Appearance {
+    pub fn get(&self, part: usize) -> u8 {
+        [self.hair, self.hair_col, self.beard, self.outfit, self.outfit_col, self.hat, self.skin][part]
+    }
+
+    pub fn set_part(&mut self, part: usize, v: u8) {
+        let n = LOOK_PARTS[part].1.len() as u8;
+        let v = v % n;
+        match part {
+            0 => self.hair = v,
+            1 => self.hair_col = v,
+            2 => self.beard = v,
+            3 => self.outfit = v,
+            4 => self.outfit_col = v,
+            5 => self.hat = v,
+            _ => self.skin = v,
+        }
+        self.set = true;
+    }
+
+    pub fn random(rng: &mut Rng, female: bool) -> Self {
+        let mut a = Appearance { set: true, ..Default::default() };
+        a.hair = if female { *rng.pick(&[2u8, 3, 4, 2, 5]) } else { rng.range(0, 5) as u8 };
+        a.hair_col = rng.range(0, 4) as u8;
+        a.beard = if female { 0 } else { rng.range(0, 4) as u8 };
+        a.outfit = if female { *rng.pick(&[0u8, 1, 2, 3, 3]) } else { *rng.pick(&[0u8, 1, 2, 4, 0]) };
+        a.outfit_col = rng.range(0, 5) as u8;
+        a.hat = if rng.chance(0.5) { 0 } else { rng.range(1, 4) as u8 };
+        a.skin = rng.range(0, 4) as u8;
+        a
+    }
+
+    /// Stable look for someone with no saved appearance (spouses, old saves).
+    pub fn from_seed(seed: u64, female: bool) -> Self {
+        Appearance::random(&mut Rng::new(seed), female)
+    }
+
+    /// A child takes skin and hair colour from a parent, the rest is their own.
+    pub fn inherit(parent: &Appearance, rng: &mut Rng, female: bool) -> Self {
+        let mut a = Appearance::random(rng, female);
+        a.skin = parent.skin;
+        if rng.chance(0.7) {
+            a.hair_col = parent.hair_col;
+        }
+        a
+    }
+}
+
 #[derive(Clone, Debug, SerJson, DeJson)]
 pub struct Child {
     pub name: String,
@@ -134,6 +207,8 @@ pub struct Child {
     pub born_at: u32,
     pub talent: Trait,
     pub female: bool,
+    #[nserde(default)]
+    pub look: Appearance,
 }
 
 impl World {
@@ -263,6 +338,8 @@ pub struct Character {
     /// Bilingual short kinship ("Son", "Niece", "Founder").
     #[nserde(default)]
     pub kin: String,
+    #[nserde(default)]
+    pub look: Appearance,
     pub age: u32,
     pub traits: Vec<Trait>,
     pub might: i32,

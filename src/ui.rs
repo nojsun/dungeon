@@ -294,6 +294,12 @@ impl Ui {
                     if o == Overlay::Tree {
                         self.tree.fresh = true;
                     }
+                    if o == Overlay::Look {
+                        g.open_creator();
+                    } else if g.card.scene.kind == SceneKind::Home && g.card.scene.count == 1 {
+                        // leaving the mirror: back to the whole room
+                        g.card.scene = g.home_scene();
+                    }
                     g.overlay = o;
                     g.notice.clear();
                     self.scroll = 0.0;
@@ -596,7 +602,7 @@ impl Ui {
             ],
             Overlay::Pack | Overlay::Buy | Overlay::Sell | Overlay::Smith => vec![(Overlay::Pack, tr!("Pack", "Mochila"))],
             Overlay::Chronicle | Overlay::Tree => vec![(Overlay::Chronicle, tr!("Chronicle", "Crónica")), (Overlay::Tree, tr!("Family", "Familia"))],
-            Overlay::Estate => vec![(Overlay::Estate, tr!("Property", "Propiedades"))],
+            Overlay::Estate | Overlay::Look => vec![(Overlay::Estate, tr!("Property", "Propiedades")), (Overlay::Look, tr!("Appearance", "Aspecto"))],
             Overlay::None => vec![],
         };
         let ts = Self::size(u, 11.0);

@@ -111,7 +111,9 @@ impl Game {
             let female = self.rng.chance(0.5);
             let name = given_name(&mut self.rng, female);
             let talent = *self.rng.pick(&ALL_TRAITS);
-            self.world.children.push(Child { name: name.clone(), born_at: age, talent, female });
+            let parent = self.hero.as_ref().map(|h| h.look).unwrap_or_default();
+            let look = Appearance::inherit(&parent, &mut self.rng, female);
+            self.world.children.push(Child { name: name.clone(), born_at: age, talent, female, look });
             self.note(tr!("News from home: your child {} is born.", "Noticias de casa: ha nacido tu hijo {}.", name));
         }
         if age >= OLD_AGE {
@@ -224,7 +226,9 @@ impl Game {
                         let name = given_name(&mut g.rng, female);
                         let talent = *g.rng.pick(&ALL_TRAITS);
                         let age = g.h().age;
-                        g.world.children.push(Child { name: name.clone(), born_at: age, talent, female });
+                        let parent = g.h().look;
+                        let look = Appearance::inherit(&parent, &mut g.rng, female);
+                        g.world.children.push(Child { name: name.clone(), born_at: age, talent, female, look });
                         g.note(tr!("Your child {} is born.", "Nace tu hijo {}.", name));
                     }
                     g.estate_card();
@@ -332,6 +336,18 @@ impl Game {
         }
     }
 
+    /// Open the character creator with a close-up of the hero.
+    pub fn open_creator(&mut self) {
+        self.overlay = Overlay::Look;
+        self.card.scene = self.mirror_scene();
+    }
+
+    pub fn mirror_scene(&mut self) -> Scene {
+        let mut s = self.home_scene();
+        s.count = 1;
+        s
+    }
+
     /// The home as the 3D view should show it, with whoever lives there now.
     pub fn home_scene(&mut self) -> Scene {
         let mut s = self.scene(SceneKind::Home);
@@ -344,8 +360,12 @@ impl Game {
         let code = |age: u32, female: bool| (age.clamp(1, 127) as u8) | if female { 0x80 } else { 0 };
         if let Some(h) = &self.hero {
             hv.people[0] = code(h.age, h.female);
+            hv.looks[0] = h.look;
             hv.n = 1;
             hv.people[1] = code(h.age.saturating_sub(1), !h.female);
+            if let Some(sp) = &self.world.spouse {
+                hv.looks[1] = Appearance::from_seed(sp.bytes().fold(7u64, |a, b| a.wrapping_mul(31) ^ b as u64), !h.female);
+            }
             if self.world.spouse.is_some() {
                 hv.n = 2;
             }
@@ -356,6 +376,7 @@ impl Game {
                     hv.people[1] = 0;
                 }
                 hv.people[hv.n as usize] = code(h.age.saturating_sub(c.born_at), c.female);
+                hv.looks[hv.n as usize] = if c.look.set { c.look } else { Appearance::from_seed(c.name.len() as u64 * 977 + c.born_at as u64, c.female) };
                 hv.n += 1;
             }
         }

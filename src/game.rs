@@ -44,6 +44,7 @@ pub struct HomeView {
     pub level: u8,
     pub furn: u16,
     pub people: [u8; 6],
+    pub looks: [Appearance; 6],
     pub n: u8,
 }
 
@@ -106,6 +107,8 @@ pub enum Overlay {
     Chronicle,
     Tree,
     Estate,
+    /// The character creator.
+    Look,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -122,6 +125,9 @@ pub enum RowAct {
     BuyHome,
     BuyBiz(usize),
     BuyFurn(usize),
+    /// Step one appearance part forward (true) or back.
+    Look(usize, bool),
+    LookRandom,
 }
 
 pub struct Row {
@@ -226,6 +232,11 @@ impl Game {
             last_room: 255,
             notes: vec![],
         };
+        if let Some(h) = g.hero.as_mut() {
+            if !h.look.set {
+                h.look = Appearance::from_seed(h.name.bytes().fold(7u64, |a, b| a.wrapping_mul(31) ^ b as u64), h.female);
+            }
+        }
         g.title_card(save.is_some());
         g
     }
@@ -588,6 +599,10 @@ impl Game {
             female,
             relation,
             kin,
+            look: match &child {
+                Some(c) if c.look.set => c.look,
+                _ => Appearance::random(&mut self.rng, female),
+            },
             age,
             traits,
             might,
@@ -660,7 +675,10 @@ impl Game {
             title,
             body,
             scene,
-            choices: vec![ch(tr!("Walk to the dungeon's mouth", "Caminar hasta la boca de la mazmorra"), |g| g.town_card())],
+            choices: vec![
+                ch(tr!("Walk to the dungeon's mouth", "Caminar hasta la boca de la mazmorra"), |g| g.town_card()),
+                ch(tr!("Change your appearance", "Cambiar tu aspecto"), |g| g.open_creator()),
+            ],
             tone: Tone::Good,
             tick: false,
         });
@@ -1317,6 +1335,19 @@ impl Game {
                 }
             }
             Overlay::Estate => rows = self.estate_rows(),
+            Overlay::Look => {
+                let look = h.look;
+                for (i, (part, opts)) in LOOK_PARTS.iter().enumerate() {
+                    let v = look.get(i) as usize;
+                    rows.push(Row {
+                        icon: None,
+                        label: format!("{}: {}", part.t(), opts[v.min(opts.len() - 1)].t()),
+                        sub: format!("{} / {}", v + 1, opts.len()),
+                        buttons: vec![("<".to_string(), true, RowAct::Look(i, false)), (">".to_string(), true, RowAct::Look(i, true))],
+                    });
+                }
+                rows.push(Row { icon: None, label: tr!("Surprise me", "Sorpréndeme"), sub: tr!("A random look.", "Un aspecto al azar."), buttons: vec![(tr!("Roll", "Tirar"), true, RowAct::LookRandom)] });
+            }
             Overlay::None => {}
         }
         rows
@@ -1326,6 +1357,19 @@ impl Game {
         self.notice.clear();
         match act {
             RowAct::BuyHome | RowAct::BuyBiz(_) | RowAct::BuyFurn(_) => self.estate_act(act),
+            RowAct::Look(part, fwd) => {
+                let n = LOOK_PARTS[part].1.len() as u8;
+                let h = self.h();
+                let v = h.look.get(part);
+                h.look.set_part(part, if fwd { v + 1 } else { v + n - 1 });
+                self.card.scene = self.mirror_scene();
+            }
+            RowAct::LookRandom => {
+                let female = self.h().female;
+                let look = Appearance::random(&mut self.rng, female);
+                self.h().look = look;
+                self.card.scene = self.mirror_scene();
+            }
             RowAct::Use(i) => {
                 let it = self.h().pack.remove(i);
                 let d = it.def();
@@ -1812,7 +1856,7 @@ mod tests {
         g.world = World::new(&mut Rng::new(42));
         g.hero = None;
         g.new_hero(None);
-        let kid = |name: &str, female: bool, born_at: u32| Child { name: name.into(), born_at, talent: Trait::Lucky, female };
+        let kid = |name: &str, female: bool, born_at: u32| Child { name: name.into(), born_at, talent: Trait::Lucky, female, look: Appearance::default() };
         let plan: [(bool, Vec<Child>, usize); 4] = [
             (true, vec![kid("Anke", true, 22), kid("Bartek", false, 25), kid("Jonas", false, 28)], 1),
             (false, vec![], 0),

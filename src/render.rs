@@ -636,9 +636,211 @@ fn figure(mb: &mut MeshBuilder, look: Look, big: bool) -> Option<(Vec3, Vec3)> {
 
 // ------------------------------------------------------------------ scenes
 
+/// A chunky low-poly villager in the style of the family: big head, boots, belt and pouches,
+/// with hair, beard, outfit and hat taken from their appearance presets.
+fn person(mb: &mut MeshBuilder, at: Vec3, a: &crate::state::Appearance, female: bool, age: u32, head_of_family: bool) {
+    const SKIN: [(f32, f32, f32); 5] = [(0.97, 0.84, 0.72), (0.95, 0.74, 0.62), (0.82, 0.64, 0.46), (0.66, 0.46, 0.31), (0.42, 0.28, 0.19)];
+    const HAIR: [(f32, f32, f32); 6] = [(0.12, 0.09, 0.08), (0.38, 0.22, 0.12), (0.62, 0.28, 0.12), (0.90, 0.74, 0.40), (0.62, 0.60, 0.56), (0.92, 0.91, 0.88)];
+    const CLOTH: [(f32, f32, f32); 6] = [(0.22, 0.36, 0.58), (0.62, 0.18, 0.16), (0.24, 0.45, 0.26), (0.50, 0.34, 0.20), (0.42, 0.24, 0.52), (0.45, 0.46, 0.50)];
+    let c3 = |t: (f32, f32, f32)| rgb(t.0, t.1, t.2);
+    let s = if age < 16 { 0.45 + age as f32 * 0.032 } else if female { 0.95 } else { 1.0 };
+    let o = |x: f32, y: f32, z: f32| at + vec3(x, y, z) * s;
+    let sz = |x: f32, y: f32, z: f32| vec3(x, y, z) * s;
+    let skin = c3(SKIN[a.skin as usize % 5]);
+    let hair = if age >= 55 { c3(HAIR[5]) } else if age >= 45 && a.hair_col < 4 { c3(HAIR[4]) } else { c3(HAIR[a.hair_col as usize % 6]) };
+    let cloth = c3(CLOTH[a.outfit_col as usize % 6]);
+    let cloth_lo = shade(cloth, 0.7);
+    let trim = rgb(0.92, 0.86, 0.70);
+    let leather = rgb(0.42, 0.26, 0.14);
+    let boot = rgb(0.26, 0.16, 0.10);
+    let gold = rgb(0.95, 0.75, 0.25);
+    let w = if female { 0.9 } else { 1.0 };
+
+    // boots and legs
+    for x in [-0.12f32, 0.12] {
+        mb.cube(o(x, 0.1, 0.03), sz(0.2, 0.2, 0.3), boot, 0.01, 0.0);
+        mb.cube(o(x, 0.24, 0.0), sz(0.21, 0.08, 0.24), shade(boot, 1.3), 0.0, 0.0);
+        mb.cube(o(x, 0.45, 0.0), sz(0.17, 0.36, 0.19), rgb(0.30, 0.26, 0.24), 0.0, 0.0);
+    }
+    // body by outfit
+    match a.outfit % 5 {
+        1 => {
+            // robe to the floor with a trim stripe
+            mb.prism(o(0.0, 0.05, 0.0), 0.40 * s * w, 0.30 * s * w, 0.95 * s, 6, cloth, 0.0);
+            mb.cube(o(0.0, 0.95, 0.0), sz(0.54 * w, 0.42, 0.34), cloth, 0.0, 0.0);
+            mb.cube(o(0.0, 0.62, 0.27), sz(0.12, 1.1, 0.03), trim, 0.0, 0.0);
+            mb.cube(o(0.0, 0.70, 0.0), sz(0.58 * w, 0.06, 0.38), rgb(0.80, 0.70, 0.45), 0.0, 0.0);
+        }
+        2 => {
+            // leather coat over a shirt, bandolier and pouches
+            mb.prism(o(0.0, 0.28, 0.0), 0.36 * s * w, 0.31 * s * w, 0.55 * s, 6, leather, 0.0);
+            mb.cube(o(0.0, 0.95, 0.0), sz(0.56 * w, 0.48, 0.34), leather, 0.0, 0.0);
+            mb.cube(o(0.0, 0.95, 0.172), sz(0.18, 0.46, 0.02), cloth, 0.0, 0.0);
+            for k in 0..5 {
+                mb.cube(o(-0.2 + k as f32 * 0.1, 1.12 - k as f32 * 0.1, 0.18), sz(0.08, 0.08, 0.03), rgb(0.25, 0.15, 0.08), 0.0, 0.0);
+            }
+            mb.cube(o(0.0, 0.70, 0.0), sz(0.6 * w, 0.08, 0.38), rgb(0.25, 0.15, 0.08), 0.0, 0.0);
+            mb.cube(o(0.0, 0.70, 0.195), sz(0.09, 0.07, 0.02), gold, 0.0, 0.2);
+            mb.cube(o(-0.27, 0.6, 0.1), sz(0.13, 0.15, 0.12), shade(leather, 1.2), 0.0, 0.0);
+            mb.cube(o(0.27, 0.6, 0.1), sz(0.13, 0.15, 0.12), shade(leather, 1.2), 0.0, 0.0);
+        }
+        3 => {
+            // gown with bodice and apron
+            mb.prism(o(0.0, 0.05, 0.0), 0.46 * s * w, 0.28 * s * w, 0.75 * s, 7, cloth, 0.0);
+            mb.cube(o(0.0, 0.98, 0.0), sz(0.50 * w, 0.42, 0.32), cloth, 0.0, 0.0);
+            mb.cube(o(0.0, 0.95, 0.165), sz(0.26, 0.30, 0.02), shade(cloth, 0.75), 0.0, 0.0);
+            mb.cube(o(0.0, 0.45, 0.30), sz(0.34, 0.55, 0.03), trim, 0.0, 0.0);
+            mb.cube(o(0.0, 0.78, 0.0), sz(0.52 * w, 0.06, 0.34), trim, 0.0, 0.0);
+        }
+        4 => {
+            // mail shirt under a tabard
+            let mail = rgb(0.58, 0.60, 0.64);
+            mb.prism(o(0.0, 0.38, 0.0), 0.32 * s * w, 0.30 * s * w, 0.4 * s, 6, mail, 0.0);
+            mb.cube(o(0.0, 0.95, 0.0), sz(0.58 * w, 0.5, 0.36), mail, 0.0, 0.0);
+            mb.cube(o(0.0, 0.78, 0.0), sz(0.40, 0.85, 0.38), cloth, 0.0, 0.0);
+            mb.cube(o(0.0, 0.90, 0.195), sz(0.10, 0.22, 0.02), trim, 0.0, 0.0);
+            mb.cube(o(0.0, 0.94, 0.195), sz(0.22, 0.07, 0.02), trim, 0.0, 0.0);
+            mb.cube(o(-0.33, 1.18, 0.0), sz(0.22, 0.12, 0.34), shade(mail, 0.85), 0.0, 0.0);
+            mb.cube(o(0.33, 1.18, 0.0), sz(0.22, 0.12, 0.34), shade(mail, 0.85), 0.0, 0.0);
+            mb.cube(o(0.0, 0.66, 0.0), sz(0.6 * w, 0.07, 0.40), leather, 0.0, 0.0);
+        }
+        _ => {
+            // tunic with belt, buckle and a pouch
+            mb.prism(o(0.0, 0.52, 0.0), 0.33 * s * w, 0.29 * s * w, 0.24 * s, 6, cloth_lo, 0.0);
+            mb.cube(o(0.0, 0.94, 0.0), sz(0.56 * w, 0.52, 0.34), cloth, 0.0, 0.0);
+            mb.cube(o(0.0, 1.14, 0.172), sz(0.22, 0.12, 0.02), trim, 0.0, 0.0);
+            mb.cube(o(0.0, 0.70, 0.0), sz(0.6 * w, 0.08, 0.38), leather, 0.0, 0.0);
+            mb.cube(o(0.0, 0.70, 0.195), sz(0.09, 0.07, 0.02), gold, 0.0, 0.2);
+            mb.cube(o(0.25, 0.6, 0.12), sz(0.13, 0.15, 0.12), leather, 0.0, 0.0);
+        }
+    }
+    // arms and hands
+    let wide = matches!(a.outfit % 5, 1 | 3);
+    let sleeve = match a.outfit % 5 {
+        2 => leather,
+        4 => rgb(0.58, 0.60, 0.64),
+        _ => cloth,
+    };
+    for x in [-0.37f32, 0.37] {
+        let x = x * w;
+        mb.cube(o(x, 0.92, 0.0), sz(if wide { 0.2 } else { 0.15 }, 0.5, if wide { 0.22 } else { 0.18 }), sleeve, 0.0, 0.0);
+        mb.cube(o(x, 0.62, 0.02), sz(0.13, 0.13, 0.13), skin, 0.0, 0.0);
+    }
+    // head and face
+    mb.cube(o(0.0, 1.43, 0.0), sz(0.42, 0.42, 0.40), skin, 0.0, 0.0);
+    mb.cube(o(0.0, 1.40, 0.215), sz(0.07, 0.08, 0.05), shade(skin, 0.9), 0.0, 0.0);
+    for x in [-0.09f32, 0.09] {
+        mb.cube(o(x, 1.47, 0.205), sz(0.06, 0.06, 0.02), rgb(0.12, 0.09, 0.08), 0.0, 0.0);
+    }
+    let hatted = matches!(a.hat % 5, 1 | 2 | 4);
+    // hair
+    match a.hair % 6 {
+        0 => {
+            if a.beard > 0 {
+                mb.cube(o(-0.21, 1.42, -0.05), sz(0.03, 0.14, 0.24), hair, 0.0, 0.0);
+                mb.cube(o(0.21, 1.42, -0.05), sz(0.03, 0.14, 0.24), hair, 0.0, 0.0);
+            }
+        }
+        h => {
+            if !hatted {
+                mb.cube(o(0.0, 1.66, -0.01), sz(0.46, 0.10, 0.44), hair, 0.0, 0.0);
+                mb.cube(o(0.0, 1.60, 0.19), sz(0.44, 0.08, 0.06), hair, 0.0, 0.0);
+            }
+            mb.cube(o(0.0, 1.48, -0.215), sz(0.44, 0.34, 0.06), hair, 0.0, 0.0);
+            mb.cube(o(-0.22, 1.52, -0.03), sz(0.04, 0.24, 0.34), hair, 0.0, 0.0);
+            mb.cube(o(0.22, 1.52, -0.03), sz(0.04, 0.24, 0.34), hair, 0.0, 0.0);
+            match h {
+                2 => {
+                    mb.cube(o(0.0, 1.22, -0.23), sz(0.44, 0.5, 0.08), hair, 0.0, 0.0);
+                    mb.cube(o(-0.23, 1.28, 0.02), sz(0.06, 0.4, 0.18), hair, 0.0, 0.0);
+                    mb.cube(o(0.23, 1.28, 0.02), sz(0.06, 0.4, 0.18), hair, 0.0, 0.0);
+                }
+                3 => {
+                    for x in [-0.2f32, 0.2] {
+                        for k in 0..4 {
+                            mb.cube(o(x, 1.28 - k as f32 * 0.12, 0.12), sz(0.09, 0.11, 0.09), shade(hair, 1.0 - k as f32 * 0.05), 0.0, 0.0);
+                        }
+                    }
+                }
+                4 => {
+                    if !hatted {
+                        mb.cube(o(0.0, 1.78, -0.06), sz(0.18, 0.16, 0.18), hair, 0.0, 0.0);
+                    }
+                }
+                5 => {
+                    for (dx, dy, dz) in [(-0.2, 1.68, 0.05), (0.2, 1.66, -0.08), (0.0, 1.72, -0.12), (-0.25, 1.5, -0.15), (0.26, 1.45, -0.1)] {
+                        mb.cube(o(dx, dy, dz), sz(0.16, 0.14, 0.16), hair, 0.04, 0.0);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // beard
+    let beard_col = shade(hair, 0.95);
+    match a.beard % 5 {
+        1 => mb.cube(o(0.0, 1.28, 0.2), sz(0.38, 0.12, 0.03), mix_c(skin, hair, 0.5), 0.0, 0.0),
+        2 => {
+            mb.cube(o(0.0, 1.29, 0.19), sz(0.40, 0.18, 0.1), beard_col, 0.0, 0.0);
+            mb.cube(o(0.0, 1.37, 0.235), sz(0.2, 0.04, 0.03), beard_col, 0.0, 0.0);
+        }
+        3 => {
+            mb.cube(o(0.0, 1.27, 0.19), sz(0.40, 0.22, 0.12), beard_col, 0.0, 0.0);
+            mb.cube(o(0.0, 1.07, 0.21), sz(0.30, 0.26, 0.1), beard_col, 0.0, 0.0);
+            mb.cube(o(0.0, 0.91, 0.22), sz(0.16, 0.12, 0.08), beard_col, 0.0, 0.0);
+            mb.cube(o(0.0, 1.37, 0.235), sz(0.22, 0.05, 0.03), beard_col, 0.0, 0.0);
+        }
+        4 => {
+            mb.cube(o(0.0, 1.27, 0.19), sz(0.40, 0.2, 0.12), beard_col, 0.0, 0.0);
+            mb.cube(o(-0.09, 1.08, 0.21), sz(0.11, 0.24, 0.09), beard_col, 0.0, 0.0);
+            mb.cube(o(0.09, 1.08, 0.21), sz(0.11, 0.24, 0.09), beard_col, 0.0, 0.0);
+        }
+        _ => {}
+    }
+    // hat
+    match a.hat % 5 {
+        1 => {
+            let hood = shade(cloth, 0.8);
+            mb.cube(o(0.0, 1.50, -0.07), sz(0.52, 0.52, 0.40), hood, 0.0, 0.0);
+            mb.cube(o(-0.235, 1.44, 0.15), sz(0.06, 0.42, 0.14), hood, 0.0, 0.0);
+            mb.cube(o(0.235, 1.44, 0.15), sz(0.06, 0.42, 0.14), hood, 0.0, 0.0);
+            mb.cube(o(0.0, 1.71, 0.15), sz(0.52, 0.08, 0.14), hood, 0.0, 0.0);
+            mb.cube(o(0.0, 1.16, -0.05), sz(0.62, 0.12, 0.44), hood, 0.0, 0.0);
+        }
+        2 => {
+            let hat = shade(cloth, 0.85);
+            mb.prism(o(0.0, 1.64, 0.0), 0.44 * s, 0.40 * s, 0.05 * s, 8, hat, 0.0);
+            mb.prism(o(0.0, 1.68, 0.0), 0.24 * s, 0.17 * s, 0.12 * s, 6, leather, 0.0);
+            mb.prism(o(0.0, 1.80, 0.0), 0.2 * s, 0.0, 0.62 * s, 6, hat, 0.0);
+        }
+        3 => {
+            mb.cube(o(0.0, 1.70, 0.0), sz(0.46, 0.12, 0.44), cloth_lo, 0.0, 0.0);
+            mb.cube(o(0.0, 1.66, 0.25), sz(0.40, 0.04, 0.12), cloth_lo, 0.0, 0.0);
+            mb.cube(o(0.12, 1.79, -0.05), sz(0.06, 0.1, 0.06), trim, 0.0, 0.0);
+        }
+        4 => {
+            let iron = rgb(0.56, 0.58, 0.62);
+            mb.cube(o(0.0, 1.62, 0.0), sz(0.48, 0.24, 0.46), iron, 0.0, 0.0);
+            mb.cube(o(0.0, 1.76, 0.0), sz(0.36, 0.06, 0.34), shade(iron, 1.15), 0.0, 0.0);
+            mb.cube(o(0.0, 1.45, 0.235), sz(0.06, 0.2, 0.03), iron, 0.0, 0.0);
+            mb.cube(o(-0.235, 1.44, 0.0), sz(0.04, 0.22, 0.38), iron, 0.0, 0.0);
+            mb.cube(o(0.235, 1.44, 0.0), sz(0.04, 0.22, 0.38), iron, 0.0, 0.0);
+        }
+        _ => {}
+    }
+    if head_of_family {
+        // the family colours, pinned at the chest
+        mb.cube(o(-0.16, 1.08, 0.2), sz(0.07, 0.07, 0.02), gold, 0.0, 0.5);
+    }
+}
+
+fn mix_c(a: Color, b: Color, t: f32) -> Color {
+    rgb(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t)
+}
+
 /// The family home: house level sets the room, each furnishing adds its prop, and the family
 /// stands together in front. Returns lights to add.
-fn home_room(mb: &mut MeshBuilder, hv: &crate::game::HomeView) -> Vec<Light> {
+fn home_room(mb: &mut MeshBuilder, hv: &crate::game::HomeView, mirror: bool) -> Vec<Light> {
     let mut lights = vec![];
     let lvl = hv.level;
     let (w, hgt) = match lvl {
@@ -833,9 +1035,6 @@ fn home_room(mb: &mut MeshBuilder, hv: &crate::game::HomeView) -> Vec<Light> {
     }
 
     // the family, side by side: children, the hero, the spouse
-    const BODIES: [(f32, f32, f32); 6] = [(0.30, 0.42, 0.62), (0.55, 0.28, 0.45), (0.32, 0.50, 0.32), (0.62, 0.35, 0.22), (0.45, 0.40, 0.55), (0.65, 0.55, 0.30)];
-    const SKIN: [(f32, f32, f32); 3] = [(0.92, 0.76, 0.62), (0.80, 0.60, 0.44), (0.96, 0.82, 0.70)];
-    const HAIR: [(f32, f32, f32); 4] = [(0.30, 0.18, 0.10), (0.85, 0.70, 0.40), (0.15, 0.10, 0.08), (0.65, 0.30, 0.12)];
     let n = hv.n as usize;
     let mut order: Vec<usize> = (2..n).collect();
     order.push(0);
@@ -843,31 +1042,17 @@ fn home_room(mb: &mut MeshBuilder, hv: &crate::game::HomeView) -> Vec<Light> {
         order.push(1);
     }
     order.retain(|&i| hv.people[i] != 0);
-    let gap = 0.95;
+    if mirror {
+        order = vec![0];
+    }
+    let gap = 1.0;
     let x0 = -(order.len() as f32 - 1.0) * gap / 2.0;
     for (slot, &i) in order.iter().enumerate() {
         let code = hv.people[i];
-        let age = (code & 0x7f) as f32;
+        let age = (code & 0x7f) as u32;
         let female = code & 0x80 != 0;
-        let s = if age < 16.0 { 0.42 + age * 0.03 } else if female { 0.93 } else { 1.0 };
-        let at = vec3(x0 + slot as f32 * gap, 0.0, -1.4 - if i == 0 { 0.0 } else { 0.15 });
-        let b = BODIES[(i * 7 + code as usize) % 6];
-        let sk = SKIN[(i + code as usize / 3) % 3];
-        let hr = if age >= 55.0 { (0.85, 0.84, 0.82) } else { HAIR[(i * 3 + code as usize) % 4] };
-        humanoid(mb, at, s, rgb(b.0, b.1, b.2), rgb(sk.0, sk.1, sk.2), if age >= 60.0 { 0.4 } else { 0.0 });
-        let o = |x: f32, y: f32, z: f32| at + vec3(x, y, z) * s;
-        mb.cube(o(0.0, 1.81, 0.03), vec3(0.34, 0.09, 0.34) * s, rgb(hr.0, hr.1, hr.2), 0.0, 0.0);
-        if female {
-            mb.cube(o(0.0, 1.55, -0.13), vec3(0.34, 0.5, 0.1) * s, rgb(hr.0, hr.1, hr.2), 0.0, 0.0);
-            // skirt
-            mb.prism(o(0.0, 0.05, 0.0), 0.36 * s, 0.24 * s, 0.75 * s, 6, rgb(b.0 * 0.8, b.1 * 0.8, b.2 * 0.8), 0.0);
-        }
-        mb.cube(o(-0.07, 1.65, 0.21), vec3(0.04, 0.04, 0.02) * s, rgb(0.1, 0.07, 0.06), 0.0, 0.0);
-        mb.cube(o(0.07, 1.65, 0.21), vec3(0.04, 0.04, 0.02) * s, rgb(0.1, 0.07, 0.06), 0.0, 0.0);
-        if i == 0 {
-            // the head of the family wears the family colours
-            mb.cube(o(0.0, 1.15, 0.17), vec3(0.12, 0.5, 0.02) * s, rgb(0.95, 0.75, 0.25), 0.0, 0.2);
-        }
+        let at = vec3(x0 + slot as f32 * gap, 0.0, if mirror { -0.6 } else { -1.4 - if i == 0 { 0.0 } else { 0.15 } });
+        person(mb, at, &hv.looks[i], female, age, i == 0);
     }
     lights
 }
@@ -1251,7 +1436,7 @@ pub fn build(scene: &Scene) -> SceneMesh {
         }
         SceneKind::Hall => {}
         SceneKind::Home => {
-            lights = home_room(&mut mb, &scene.home);
+            lights = home_room(&mut mb, &scene.home, scene.count == 1);
             lights.truncate(4);
             ambient = vec3(0.42, 0.34, 0.30);
             fog = vec3(0.10, 0.07, 0.06);
@@ -1259,6 +1444,13 @@ pub fn build(scene: &Scene) -> SceneMesh {
             let wide = if scene.home.level >= 3 { 1.2 } else { 0.0 };
             cam = vec3(0.0, 1.7 + wide * 0.3, 3.6 + wide);
             look = vec3(0.0, 1.15, -4.0);
+            if scene.count == 1 {
+                // the creator's close-up
+                cam = vec3(0.0, 1.2, 2.7);
+                look = vec3(0.0, 0.9, -0.6);
+                lights.truncate(3);
+                lights.push(Light::new(vec3(0.8, 1.8, 0.8), 4.0, vec3(1.0, 0.9, 0.75), 1.3, 0.0));
+            }
         }
     }
 
@@ -1308,7 +1500,7 @@ impl Renderer {
     pub fn draw(&mut self, scene: &Scene, view: Rect, pixel: f32, fx: &crate::game::Fx, dt: f32) {
         self.time += dt;
         let hv = &scene.home;
-        let home_key = (hv.level as u64) << 40 ^ (hv.furn as u64) << 24 ^ hv.people.iter().fold(hv.n as u64, |a, p| a.wrapping_mul(131) ^ *p as u64);
+        let home_key = (hv.level as u64) << 40 ^ (hv.furn as u64) << 24 ^ hv.people.iter().fold(hv.n as u64, |a, p| a.wrapping_mul(131) ^ *p as u64) ^ hv.looks.iter().fold(0u64, |a, l| a.wrapping_mul(1_000_003) ^ [l.hair, l.hair_col, l.beard, l.outfit, l.outfit_col, l.hat, l.skin].iter().fold(0u64, |b, v| b * 8 + *v as u64)) ^ (scene.count as u64) << 20;
         let key = scene.seed ^ (scene.kind as u64) << 56 ^ (scene.lit as u64) << 60 ^ home_key;
         if key != self.built_for {
             self.mesh = Some(build(scene));
