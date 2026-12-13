@@ -8,6 +8,7 @@ use crate::state::{HUNGER_MAX, PACK_SIZE};
 use crate::tr;
 use macroquad::prelude::*;
 
+mod map;
 mod tree;
 
 pub struct Layout {
@@ -55,6 +56,8 @@ pub struct Ui {
     actions: Vec<UiAction>,
     tree: tree::TreeState,
     icons: Vec<Texture2D>,
+    /// The map was just opened: centre it on the hero.
+    map_fresh: bool,
 }
 
 /// Side of an inventory slot: the 16px icon at a whole-number scale plus a frame.
@@ -165,7 +168,7 @@ impl Ui {
         let mut bold = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/PixelifySans-700.ttf")).expect("font");
         font.set_filter(FilterMode::Nearest);
         bold.set_filter(FilterMode::Nearest);
-        Ui { font, bold, press: None, dragged: false, last_mouse: Vec2::ZERO, scroll: 0.0, last_card: u64::MAX, card_time: 0.0, actions: vec![], tree: Default::default(), icons: crate::icons::textures() }
+        Ui { font, bold, press: None, dragged: false, last_mouse: Vec2::ZERO, scroll: 0.0, last_card: u64::MAX, card_time: 0.0, actions: vec![], tree: Default::default(), icons: crate::icons::textures(), map_fresh: false }
     }
 
     fn size(u: f32, base: f32) -> u16 {
@@ -278,6 +281,9 @@ impl Ui {
         } else if is_key_pressed(KeyCode::Escape) {
             self.actions.push(UiAction::Overlay(Overlay::None));
         }
+        if is_key_pressed(KeyCode::N) && g.hero.is_some() && g.combat.is_none() {
+            self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Map { Overlay::None } else { Overlay::Map }));
+        }
         if is_key_pressed(KeyCode::I) && g.hero.is_some() && g.combat.is_none() {
             self.actions.push(UiAction::Overlay(if g.overlay == Overlay::Pack { Overlay::None } else { Overlay::Pack }));
         }
@@ -293,6 +299,9 @@ impl Ui {
                     crate::audio::play(crate::audio::Sfx::Tap);
                     if o == Overlay::Tree {
                         self.tree.fresh = true;
+                    }
+                    if o == Overlay::Map {
+                        self.map_fresh = true;
                     }
                     if o == Overlay::Look {
                         g.open_creator();
@@ -481,6 +490,12 @@ impl Ui {
             if self.button(Rect::new(bx, by, w, bh2), &pack, bs, true, u) {
                 self.actions.push(UiAction::Overlay(Overlay::Pack));
             }
+            let map = tr!("Map", "Mapa");
+            let w = self.width(&map, bs, true) + pad * 4.0;
+            bx -= w + pad;
+            if self.button(Rect::new(bx, by, w, bh2), &map, bs, true, u) {
+                self.actions.push(UiAction::Overlay(Overlay::Map));
+            }
             if h.in_dungeon && g.card.tick {
                 let up = tr!("Surface", "Salir");
                 let w = self.width(&up, bs, true) + pad * 4.0;
@@ -607,6 +622,7 @@ impl Ui {
                 (Overlay::Shops, tr!("Business", "Negocios")),
                 (Overlay::Look, tr!("Looks", "Aspecto")),
             ],
+            Overlay::Map => vec![(Overlay::Map, tr!("Family map", "Mapa familiar"))],
             Overlay::None => vec![],
         };
         let ts = Self::size(u, 11.0);
@@ -641,6 +657,10 @@ impl Ui {
         let u = l.u;
         if g.overlay == Overlay::Tree {
             self.tree_view(g, l, m);
+            return;
+        }
+        if g.overlay == Overlay::Map {
+            self.map_view(g, l, m);
             return;
         }
         page(l.panel, u);

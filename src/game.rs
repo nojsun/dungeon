@@ -114,6 +114,8 @@ pub enum Overlay {
     Look,
     /// Running the family businesses.
     Shops,
+    /// The family's dungeon map.
+    Map,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -436,12 +438,14 @@ impl Game {
                 self.note(tr!("Frost creeps into your bones. (-1 health)", "La escarcha se mete en tus huesos. (-1 salud)"));
             }
         }
-        if biome == 4 && !self.h().has(ItemId::CinderBoots) && self.rng.chance(0.3) {
+        let here = self.h().depth;
+        let mapped = if self.mapped(here) { 0.5 } else { 1.0 };
+        if biome == 4 && !self.h().has(ItemId::CinderBoots) && self.rng.chance(0.3 * mapped) {
             self.sfx.push(Sfx::Hurt);
             self.hurt(2, bi!("was burned alive on the Forge floor", "murió quemado en el suelo de la Forja"));
             self.note(tr!("The rock under your feet is glowing. Your boots smoke. (-2 health)", "La roca bajo tus pies brilla. Tus botas humean. (-2 salud)"));
         }
-        if biome == 5 && self.rng.chance(0.22) {
+        if biome == 5 && self.rng.chance(0.22 * mapped) {
             if self.h().has(ItemId::ProbingPole) {
                 if self.rng.chance(0.4) {
                     self.note(tr!("Your pole sinks a floor stone with a click. Darts hiss across the empty air ahead.", "Tu pértiga hunde una losa con un clic. Los dardos silban en el aire vacío ante ti."));
@@ -665,6 +669,8 @@ impl Game {
             earned: 0,
             life_decisions: 0,
             met: vec![],
+            sketch: vec![],
+            sketch_deep: 0,
         };
         let mut inherit = String::new();
         if cousin {
@@ -768,6 +774,8 @@ impl Game {
             kin: h.kin.clone(),
             spouse,
             children: self.world.children.clone(),
+            sketch: h.sketch.clone(),
+            sketch_deep: h.sketch_deep,
         });
         let fate_txt = match fate {
             Fate::Sporebound => tr!(
@@ -949,14 +957,11 @@ impl Game {
     /// Choose a realm to enter. With many routes known they are shown three at a time.
     fn route_page(&mut self, page: usize) {
         let realms: Vec<usize> = (0..BIOMES.len()).filter(|i| *i == 0 || self.world.realms.contains(&(*i as u32))).collect();
-        if realms.len() == 1 {
-            return self.descend(1);
+        let mut entries: Vec<(String, u32)> = vec![];
+        if let Some(d) = self.map_shortcut() {
+            entries.push((tr!("Follow the family map to depth {}", "Seguir el mapa familiar hasta la profundidad {}", d), d));
         }
-        let per = if realms.len() <= 4 { 4 } else { 3 };
-        let pages = realms.len().div_ceil(per);
-        let page = page % pages;
-        let mut choices = vec![];
-        for &i in realms.iter().skip(page * per).take(per) {
+        for &i in &realms {
             let depth = i as u32 * ROOMS_PER_BIOME + 1;
             let name = BIOMES[i].name.t();
             let label = if i == 0 {
@@ -969,6 +974,16 @@ impl Game {
                     _ => tr!("Take the family route to {}", "Tomar la ruta familiar a {}", name),
                 }
             };
+            entries.push((label, depth));
+        }
+        if entries.len() == 1 {
+            return self.descend(1);
+        }
+        let per = if entries.len() <= 4 { 4 } else { 3 };
+        let pages = entries.len().div_ceil(per);
+        let page = page % pages;
+        let mut choices = vec![];
+        for (label, depth) in entries.into_iter().skip(page * per).take(per) {
             choices.push(ch(label, move |g| g.descend(depth)));
         }
         if pages > 1 {
@@ -1135,6 +1150,9 @@ impl Game {
             lines.push(tr!("The spore rot still itches under your skin.", "La podredumbre aún te pica bajo la piel."));
         }
         lines.insert(0, tr!("You haul yourself out into daylight.", "Sales a rastras a la luz del día."));
+        if let Some(t) = self.ink_map() {
+            lines.push(t);
+        }
         self.world.deepest = self.world.deepest.max(depth);
         // old age catches up with everyone
         let age = self.h().age;
@@ -1405,6 +1423,7 @@ impl Game {
             }
             Overlay::Estate => rows = self.estate_rows(),
             Overlay::Shops => rows = self.shop_rows(),
+            Overlay::Map => {}
             Overlay::Look => {
                 let look = h.look;
                 for (i, (part, opts)) in LOOK_PARTS.iter().enumerate() {
@@ -2109,6 +2128,39 @@ mod tests {
             assert!(seen[b] > 20, "realm {b} barely visited: {seen:?}");
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn maps_are_kept_only_by_survivors() {
+        let mut g = sample_family();
+        g.world.map.clear();
+        g.world.map_deep = 0;
+        g.descend(1);
+        g.sketch(2, 6);
+        g.sketch(3, 12);
+        g.sketch(7, 4); // too deep: not yet a known realm
+        assert_eq!(g.h().sketch.len(), 3);
+        assert!(g.ink_map().is_some());
+        assert_eq!(g.world.map_deep, 7);
+        assert!(g.h().sketch.is_empty());
+        assert_eq!(g.known_marks(2), vec![6]);
+        assert!(g.mapped(5) && !g.mapped(8));
+        // depth 7 lies in the Grotto: only a shortcut once that realm is open
+        g.world.realms = vec![0];
+        assert_eq!(g.map_shortcut(), None);
+        g.world.realms = vec![0, 1];
+        assert_eq!(g.map_shortcut(), Some(7));
+        // a hero who dies keeps their sketch on the body, and an heir can recover it
+        g.sketch(9, 7);
+        let n = g.world.ancestors.len();
+        g.die(bi2("was slain", "fue abatido"));
+        assert_eq!(g.world.ancestors[n].sketch.len(), 1);
+        g.advance_generation();
+        let child = g.world.children.first().cloned();
+        g.new_hero(child);
+        assert!(g.recover_sketch(n).is_some());
+        assert_eq!(g.h().sketch_deep, 9);
+        assert!(g.world.ancestors[n].sketch.is_empty());
     }
 
     #[test]

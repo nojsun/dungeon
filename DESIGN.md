@@ -45,6 +45,13 @@ ancestors.
 | 17-20 | Molten Forge | black rock, lava channels and falls | cinder boots (floor burns) | Slag Colossus |
 | 21+ | Sunken Temple | stepped pillars, vines, braziers | probing pole (dart traps) | Coiled God |
 
+**Family map.** Each dive the hero pencils in the landmarks they pass (resources, shrines,
+traders, libraries, gates). Climbing out alive inks the sketch into the family map; dying
+leaves the notes on the body, where a descendant can recover them. The map lets a dive start
+at its deepest inked level, makes known landmarks on a level three times as likely to be
+found, and halves the Forge's and Temple's hazards on mapped levels. Open it with the Map
+button or **N**.
+
 Each deeper realm has its own regrowing resource room (frost lilies by a frozen delver,
 obsidian on a lava river, jade idols in a trapped hall) and its own music.
 

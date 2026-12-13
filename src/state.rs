@@ -61,6 +61,18 @@ pub struct Ancestor {
     /// Children at the time of death (`born_at` holds their age then).
     #[nserde(default)]
     pub children: Vec<Child>,
+    /// Map notes they carried when they died; a descendant can recover them from the body.
+    #[nserde(default)]
+    pub sketch: Vec<MapMark>,
+    #[nserde(default)]
+    pub sketch_deep: u32,
+}
+
+/// One landmark on a dungeon map: the depth and what is there (a room code, see `maps`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, SerJson, DeJson)]
+pub struct MapMark {
+    pub depth: u32,
+    pub mark: u8,
 }
 
 #[derive(Clone, Debug, SerJson, DeJson)]
@@ -103,6 +115,17 @@ pub struct World {
     /// How each family business is run.
     #[nserde(default)]
     pub shops: Vec<Shop>,
+    /// The family map: landmarks inked by those who came home alive.
+    #[nserde(default)]
+    pub map: Vec<MapMark>,
+    /// Deepest level the family map covers.
+    #[nserde(default)]
+    pub map_deep: u32,
+    /// Who last added to the map, bilingual-free plain name, and in which generation.
+    #[nserde(default)]
+    pub map_by: String,
+    #[nserde(default)]
+    pub map_gen: u32,
 }
 
 /// A family business as it is run: size, workers, pricing and unsold goods.
@@ -269,6 +292,10 @@ impl World {
             will: false,
             rivals: vec![],
             shops: vec![],
+            map: vec![],
+            map_deep: 0,
+            map_by: String::new(),
+            map_gen: 0,
         }
     }
 
@@ -427,6 +454,11 @@ pub struct Character {
     pub life_decisions: u32,
     /// Ancestor indices already encountered this life.
     pub met: Vec<u32>,
+    /// This dive's map sketch: only kept if they make it home.
+    #[nserde(default)]
+    pub sketch: Vec<MapMark>,
+    #[nserde(default)]
+    pub sketch_deep: u32,
 }
 
 impl Character {

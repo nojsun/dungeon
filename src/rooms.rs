@@ -185,11 +185,24 @@ impl Game {
         weights[19] = if b == 3 { 1.4 } else { 0.0 };
         weights[20] = if b == 4 { 1.4 } else { 0.0 };
         weights[21] = if b == 5 { 1.4 } else { 0.0 };
+        // the map steers you toward landmarks your family has found on this level
+        let known = self.known_marks(depth);
+        for m in &known {
+            if (*m as usize) < N_ROOMS {
+                weights[*m as usize] *= 3.0;
+            }
+        }
         if (self.last_room as usize) < N_ROOMS && self.last_room != AMBUSH {
             weights[self.last_room as usize] = 0.0;
         }
         let pick = self.rng.weighted(&weights).unwrap_or(0) as u8;
         self.last_room = pick;
+        if self.h().rooms_here == 1 {
+            if let Some(t) = self.map_hint(depth) {
+                self.note(t);
+            }
+        }
+        self.sketch(depth, pick);
         match pick {
             0 => self.room_ambush(),
             1 => self.room_fork(),
@@ -1122,6 +1135,10 @@ impl Game {
             a.cause_text(),
             gear_txt
         );
+        let mut body = body;
+        if let Some(t) = self.recover_sketch(i) {
+            body = format!("{body}\n\n{t}");
+        }
         let faith = self.h().faith;
         let choices = vec![
             ch_req(tr!("Take their gear", "Tomar su equipo"), String::new(), !a.items.is_empty(), move |g| {
@@ -1256,6 +1273,7 @@ impl Game {
     fn room_gate(&mut self) {
         let b = self.biome();
         let depth = self.depth();
+        self.sketch(depth, crate::maps::GATE);
         let boss = BIOMES[b].boss;
         let bdef = enemy(boss);
         let last = b + 1 >= BIOMES.len();

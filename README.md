@@ -16,7 +16,7 @@ Plays in English and Spanish (toggle on the title screen).
 ## Play
 
 - **Tap / click** a choice, or press **1-5**.
-- **I** opens the pack, **Esc** closes overlays.
+- **I** opens the pack, **N** the family map, **Esc** closes overlays.
 - The speaker button (or **M**) cycles music and effects, effects only, and mute.
 - Works in portrait (phones) and landscape.
 
