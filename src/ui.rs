@@ -229,9 +229,13 @@ impl Ui {
         } else {
             self.overlay(g, l, m);
         }
+        self.sound_button(l);
         self.last_mouse = m;
         if is_mouse_button_released(MouseButton::Left) {
             self.press = None;
+        }
+        if is_key_pressed(KeyCode::M) {
+            crate::audio::cycle_mode();
         }
 
         // keyboard
@@ -251,14 +255,58 @@ impl Ui {
         for a in std::mem::take(&mut self.actions) {
             match a {
                 UiAction::Choose(i) => g.choose(i),
-                UiAction::Row(r) => g.row_act(r),
+                UiAction::Row(r) => {
+                    crate::audio::play(crate::audio::Sfx::Tap);
+                    g.row_act(r)
+                }
                 UiAction::Overlay(o) => {
+                    crate::audio::play(crate::audio::Sfx::Tap);
                     g.overlay = o;
                     g.notice.clear();
                     self.scroll = 0.0;
                 }
                 UiAction::Leave => g.leave_prompt(),
             }
+        }
+    }
+
+    /// Speaker toggle in the corner of the view: music and effects, effects only, muted.
+    fn sound_button(&mut self, l: &Layout) {
+        let u = l.u;
+        let t = px(u);
+        let s = (22.0 * u).round();
+        let r = Rect::new(l.view.x + 5.0 * u, l.view.y + l.view.h - s - 5.0 * u, s * 1.7, s);
+        let state = if self.hover(r) { 1 } else { 0 };
+        plank(r, u, state);
+        let mode = crate::audio::mode();
+        let k = (r.h / 11.0).round().max(1.0);
+        let cx = (r.x + r.w * 0.5 - k * 2.5).round();
+        let cy = (r.y + r.h * 0.5).round();
+        // speaker: box and cone
+        draw_rectangle(cx - k * 2.0, cy - k, k * 2.0, k * 2.0, CREAM);
+        for i in 0..3 {
+            let fi = i as f32;
+            draw_rectangle(cx + fi * k, cy - k * (1.0 + fi), k, k * (2.0 + fi * 2.0), CREAM);
+        }
+        let wx = cx + k * 4.0;
+        if mode == 2 {
+            for i in 0..4 {
+                let fi = i as f32;
+                draw_rectangle(wx + fi * k, cy - k * 2.0 + fi * k, k, k, Color::new(0.85, 0.25, 0.2, 1.0));
+                draw_rectangle(wx + fi * k, cy + k * 1.0 - fi * k, k, k, Color::new(0.85, 0.25, 0.2, 1.0));
+            }
+        } else {
+            let waves = if mode == 0 { 2 } else { 1 };
+            for w in 0..waves {
+                let x = wx + w as f32 * k * 2.0;
+                let hgt = k * (2.0 + w as f32 * 2.0);
+                draw_rectangle(x, cy - hgt * 0.5, k, hgt, CREAM);
+            }
+        }
+        let _ = t;
+        if self.clicked(r) {
+            crate::audio::cycle_mode();
+            crate::audio::play(crate::audio::Sfx::Tap);
         }
     }
 

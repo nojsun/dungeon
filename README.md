@@ -8,8 +8,8 @@ your bloodline did to it.
 
 Written in Rust with [macroquad](https://github.com/not-fl3/macroquad). Low-poly 3D, rendered at a
 low resolution through a dithered pixel-art filter. Made to run on low-end phones and PCs:
-the web build is a single ~0.8 MB WASM file, there are no textures or audio, and the whole scene
-is a handful of draw calls.
+the web build is a single ~0.85 MB WASM file, there are no textures or audio files (music and
+sound effects are synthesised live at 22 kHz), and the whole scene is a handful of draw calls.
 
 Plays in English and Spanish (toggle on the title screen).
 
@@ -17,6 +17,7 @@ Plays in English and Spanish (toggle on the title screen).
 
 - **Tap / click** a choice, or press **1-5**.
 - **I** opens the pack, **Esc** closes overlays.
+- The speaker button (or **M**) cycles music and effects, effects only, and mute.
 - Works in portrait (phones) and landscape.
 
 The game saves after every decision (browser `localStorage` on the web, a JSON file in your
@@ -29,6 +30,8 @@ Native (Windows / macOS / Linux):
 ```sh
 cargo run --release
 ```
+
+On Linux, native audio needs the ALSA headers (`sudo apt install libasound2-dev`).
 
 Web (itch.io HTML5):
 
@@ -43,6 +46,9 @@ the browser"). Optional: install `wasm-opt` (binaryen) first for a smaller WASM.
 Every push to `main` rebuilds the web version and publishes it to GitHub Pages through `.github/workflows/pages.yml`.
 
 To try it locally: `python3 -m http.server -d dist/web 8000` and open http://localhost:8000.
+
+To hear every mood and effect while tuning: `cargo test --release preview -- --ignored` writes
+`lineage_below_preview.wav` to the temp folder.
 
 Tests (a 36k-decision random playthrough in both languages, plus a save round trip):
 
@@ -61,6 +67,7 @@ cargo test --release
 | `src/estate.rs` | Years, old age, home, businesses, marriage, children, heirs |
 | `src/render.rs` | Procedural low-poly meshes, lighting shader, pixel filter |
 | `src/ui.rs` | Parchment-and-wood HUD, cards and overlays (drawn procedurally) |
+| `src/audio.rs`, `web/lb_audio.js` | Synthesised sound effects and generative music, WebAudio / native output |
 | `src/i18n.rs` | English / Spanish strings |
 | `src/storage.rs`, `web/lb_storage.js` | Save storage (file / localStorage) |
 

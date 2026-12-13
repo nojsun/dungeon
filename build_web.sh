@@ -11,6 +11,6 @@ if command -v wasm-opt >/dev/null 2>&1; then
 fi
 GLJS=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -path "*miniquad-0.4*/js/gl.js" | sort | tail -n1)
 cp "$GLJS" dist/web/gl.js
-cp web/index.html web/lb_storage.js dist/web/
+cp web/index.html web/lb_storage.js web/lb_audio.js dist/web/
 (cd dist/web && rm -f ../lineage-below-web.zip && zip -q -r ../lineage-below-web.zip .)
 ls -la dist/web dist/lineage-below-web.zip

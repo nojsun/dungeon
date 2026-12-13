@@ -1,6 +1,7 @@
 //! Core game flow: cards and choices, heroes, town, market, combat, death and generations.
 //! Nothing here touches rendering, so the rules can be unit-tested natively.
 
+use crate::audio::Sfx;
 use crate::data::*;
 use crate::i18n::{pick, SEP};
 use crate::rng::Rng;
@@ -158,6 +159,8 @@ pub struct Game {
     pub combat: Option<Combat>,
     pub overlay: Overlay,
     pub fx: Fx,
+    /// Sounds only the rules know about; drained by the main loop each frame.
+    pub sfx: Vec<Sfx>,
     /// Increments whenever a new card is shown (UI uses it for fades and scene rebuilds).
     pub card_id: u64,
     pub notice: String,
@@ -197,6 +200,7 @@ impl Game {
             combat: None,
             overlay: Overlay::None,
             fx: Fx::default(),
+            sfx: Vec::new(),
             card_id: 0,
             notice: String::new(),
             cause: String::new(),
@@ -308,6 +312,7 @@ impl Game {
 
     /// Run a chosen option: tick the dungeon clock, run the option, then check for death and save.
     pub fn choose(&mut self, i: usize) {
+        self.sfx.clear();
         if self.overlay != Overlay::None || i >= self.card.choices.len() || !self.card.choices[i].enabled {
             return;
         }
@@ -389,6 +394,7 @@ impl Game {
     }
 
     pub fn infect(&mut self) {
+        self.sfx.push(Sfx::Spore);
         let h = self.h();
         h.infection += 1;
         match h.infection {
@@ -627,6 +633,7 @@ impl Game {
 
     /// The hero dies: record them as an ancestor, then advance one generation.
     pub fn die(&mut self, cause: String) {
+        self.sfx.push(Sfx::Death);
         let Some(h) = self.hero.take() else { return };
         self.combat = None;
         self.overlay = Overlay::None;
@@ -719,6 +726,7 @@ impl Game {
 
     /// The world moves forward one generation. Returns the chronicle lines to show.
     pub fn advance_generation(&mut self) -> Vec<String> {
+        self.sfx.push(Sfx::Bell);
         let mut out = vec![];
         self.world.generation += 1;
         let gen = self.world.generation;
@@ -864,6 +872,7 @@ impl Game {
     }
 
     pub fn descend(&mut self, depth: u32) {
+        self.sfx.push(Sfx::Steps);
         let h = self.h();
         h.in_dungeon = true;
         h.depth = depth;
@@ -1336,6 +1345,7 @@ impl Game {
                             s.lvl += 1;
                             let n = s.name();
                             self.notice = tr!("The smith hands back your {}.", "El herrero te devuelve: {}.", n);
+                            self.sfx.push(Sfx::Anvil);
                         }
                     }
                 }
@@ -1567,6 +1577,13 @@ impl Game {
                 self.infect();
             }
         }
+        if take == 0.0 && resp == Guard {
+            self.sfx.push(Sfx::Block);
+        } else if take == 0.0 && resp == Dodge {
+            self.sfx.push(Sfx::Whoosh);
+        } else if resp == Strike && deal == 0.0 {
+            self.sfx.push(Sfx::Whoosh);
+        }
         let mut dmg_dealt = 0;
         if deal > 0.0 {
             dmg_dealt = ((my_attack as f32 * deal).round() as i32).max(1);
@@ -1593,6 +1610,7 @@ impl Game {
     }
 
     fn win_fight(&mut self) {
+        self.sfx.push(Sfx::Victory);
         let c = self.combat.take().unwrap();
         let def = enemy(c.kind);
         let mut lines = vec![c.log.clone(), tr!("{} falls.", "{} cae.", pick(&c.name))];

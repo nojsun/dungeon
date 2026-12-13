@@ -9,6 +9,10 @@ license = "MIT"
 macroquad = { version = "0.4.16", default-features = false }
 nanoserde = "0.2"
 
+# native audio output (the web build uses a tiny WebAudio plugin instead)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tinyaudio = "2"
+
 [profile.release]
 opt-level = "s"
 lto = true

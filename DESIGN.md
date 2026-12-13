@@ -67,6 +67,21 @@ Everything below is saved and changes between generations:
   age, and half the savings go to lawyers.
 - **Chronicle and family tree** record every life, cause of death and where each body lies.
 
+## Sound
+
+All audio is synthesised in code (no files): a tiny mixer of oscillators, plucks, bells and
+filtered noise with one echo line.
+
+- **Music** is generative and never loops: a breathing drone on root and fifth plus a wandering
+  melody in a mode per place. Title (D dorian harp), village (G mixolydian lute), Ashen Crypts
+  (E phrygian bells), Glowcap Grotto (F lydian glass), Drowned Vault (C aeolian, deep, water
+  drips), combat (A harmonic minor, square bass and a kick). Moods crossfade.
+- **Effects**: card turns, taps, hits, hurts, blocks, dodges, coins, eating, pickups, creaking
+  doors, footsteps down stairs, spores, the smith's anvil, victory, a death toll and the
+  generation bell. Most are inferred by watching the game state change, so rules code stays clean.
+- The web build pulls samples through a ScriptProcessor at 22,050 Hz and suspends when the tab is
+  hidden; native uses tinyaudio.
+
 ## Tech choices (performance first)
 
 - macroquad without audio; one 0.8 MB WASM, no texture files.
@@ -80,4 +95,4 @@ Everything below is saved and changes between generations:
 ## Next ideas
 
 - More realms and architecture styles (sunken temple, ice tombs).
-- Sound (tiny procedural synth), a visual family tree, more events and businesses.
+- A visual family tree, more events and businesses.
