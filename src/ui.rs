@@ -8,6 +8,8 @@ use crate::state::{HUNGER_MAX, PACK_SIZE};
 use crate::tr;
 use macroquad::prelude::*;
 
+mod tree;
+
 pub struct Layout {
     pub view: Rect,
     pub panel: Rect,
@@ -51,6 +53,23 @@ pub struct Ui {
     last_card: u64,
     card_time: f32,
     actions: Vec<UiAction>,
+    tree: tree::TreeState,
+}
+
+fn intent_icon(k: crate::data::AtkKind) -> (&'static [&'static str; 7], Color) {
+    use crate::data::AtkKind::*;
+    const HEAVY: [&str; 7] = ["..###..", "..###..", "..###..", "#######", ".#####.", "..###..", "...#..."];
+    const SWIFT: [&str; 7] = ["...###.", "..###..", ".###...", "#######", "...###.", "..###..", ".##...."];
+    const FEINT: [&str; 7] = [".#####.", "#######", "##.#.##", "#######", "#######", ".##.##.", "..#.#.."];
+    const GRAB: [&str; 7] = [".#.#.#.", ".#.#.#.", "##.#.#.", "#######", "#######", ".#####.", "..###.."];
+    const HEX: [&str; 7] = [".......", "..###..", ".#...#.", "#..#..#", ".#...#.", "..###..", "......."];
+    match k {
+        Heavy => (&HEAVY, Color::new(0.95, 0.35, 0.25, 1.0)),
+        Swift => (&SWIFT, Color::new(1.0, 0.85, 0.30, 1.0)),
+        Feint => (&FEINT, Color::new(0.50, 0.75, 1.0, 1.0)),
+        Grab => (&GRAB, Color::new(0.50, 0.88, 0.40, 1.0)),
+        Hex => (&HEX, Color::new(0.78, 0.50, 1.0, 1.0)),
+    }
 }
 
 // Medieval pixel-art palette: parchment pages, dark wooden frames, blue steel fittings.
@@ -140,7 +159,7 @@ impl Ui {
         let mut bold = load_ttf_font_from_bytes(include_bytes!("../assets/fonts/PixelifySans-700.ttf")).expect("font");
         font.set_filter(FilterMode::Nearest);
         bold.set_filter(FilterMode::Nearest);
-        Ui { font, bold, press: None, dragged: false, last_mouse: Vec2::ZERO, scroll: 0.0, last_card: u64::MAX, card_time: 0.0, actions: vec![] }
+        Ui { font, bold, press: None, dragged: false, last_mouse: Vec2::ZERO, scroll: 0.0, last_card: u64::MAX, card_time: 0.0, actions: vec![], tree: Default::default() }
     }
 
     fn size(u: f32, base: f32) -> u16 {
@@ -225,11 +244,16 @@ impl Ui {
 
         self.hud(g, l);
         if g.overlay == Overlay::None {
+            self.intent_badge(g, l);
+        }
+        if g.overlay == Overlay::None {
             self.card(g, l);
         } else {
             self.overlay(g, l, m);
         }
-        self.sound_button(l);
+        if g.overlay != Overlay::Tree {
+            self.sound_button(l);
+        }
         self.last_mouse = m;
         if is_mouse_button_released(MouseButton::Left) {
             self.press = None;
@@ -261,6 +285,9 @@ impl Ui {
                 }
                 UiAction::Overlay(o) => {
                     crate::audio::play(crate::audio::Sfx::Tap);
+                    if o == Overlay::Tree {
+                        self.tree.fresh = true;
+                    }
                     g.overlay = o;
                     g.notice.clear();
                     self.scroll = 0.0;
@@ -268,6 +295,44 @@ impl Ui {
                 UiAction::Leave => g.leave_prompt(),
             }
         }
+    }
+
+    /// What the foe is about to do, as an icon and a name under it in the view.
+    fn intent_badge(&self, g: &Game, l: &Layout) {
+        let Some(c) = &g.combat else { return };
+        if c.shown.is_empty() {
+            return;
+        }
+        let u = l.u;
+        let t = px(u);
+        let size = Self::size(u, 12.0);
+        let label = if c.shown.len() == 1 {
+            c.shown[0].short().to_uppercase()
+        } else {
+            format!("{} / {}?", c.shown[0].short(), c.shown[1].short())
+        };
+        let k = (u * 2.0).round().max(2.0);
+        let icon_w = 7.0 * k * c.shown.len() as f32 + k * 2.0 * (c.shown.len() - 1) as f32;
+        let w = icon_w + self.width(&label, size, true) + 18.0 * u;
+        let h = (size as f32 * 2.4).max(7.0 * k + 10.0 * u);
+        let r = Rect::new((l.view.x + (l.view.w - w) / 2.0).round(), (l.view.y + l.view.h - h - 8.0 * u).round(), w.round(), h.round());
+        draw_rectangle(r.x - t, r.y - t, r.w + t * 2.0, r.h + t * 2.0, OUTLINE);
+        draw_rectangle(r.x, r.y, r.w, r.h, Color::new(0.10, 0.06, 0.08, 0.88));
+        let mut x = r.x + 6.0 * u;
+        for kind in &c.shown {
+            let (g_, col) = intent_icon(*kind);
+            draw_rectangle(r.x, r.y, t, r.h, col);
+            for (j, row) in g_.iter().enumerate() {
+                for (i, ch) in row.bytes().enumerate() {
+                    if ch == b'#' {
+                        draw_rectangle(x + i as f32 * k, r.y + (r.h - 7.0 * k) / 2.0 + j as f32 * k, k, k, col);
+                    }
+                }
+            }
+            x += 9.0 * k;
+        }
+        let col = if c.shown.len() == 1 { intent_icon(c.shown[0]).1 } else { CREAM };
+        self.text_sh(&label, x - k + 4.0 * u, r.y + r.h / 2.0 + size as f32 * 0.35, size, col, true, u);
     }
 
     /// Speaker toggle in the corner of the view: music and effects, effects only, muted.
@@ -436,8 +501,16 @@ impl Ui {
                 self.text_sh(line, r.x + cap + pad, ty, cs, with_alpha(if enabled { CREAM } else { Color::new(0.68, 0.62, 0.56, 1.0) }, alpha), true, u);
                 ty += cs as f32 * 1.2;
             }
+            let good = hint.first().map(|l| l.starts_with('»')).unwrap_or(false);
             for line in &hint {
-                self.text_sh(line, r.x + cap + pad, ty - cs as f32 * 0.15, hs, with_alpha(if enabled { Color::new(0.95, 0.75, 0.45, 1.0) } else { Color::new(0.6, 0.55, 0.5, 1.0) }, alpha), false, u);
+                let col = if !enabled {
+                    Color::new(0.6, 0.55, 0.5, 1.0)
+                } else if good {
+                    Color::new(0.62, 0.95, 0.50, 1.0)
+                } else {
+                    Color::new(0.95, 0.75, 0.45, 1.0)
+                };
+                self.text_sh(line, r.x + cap + pad, ty - cs as f32 * 0.15, hs, with_alpha(col, alpha), good, u);
                 ty += hs as f32 * 1.2;
             }
             if enabled && self.clicked(r) {
@@ -485,10 +558,8 @@ impl Ui {
         }
     }
 
-    fn overlay(&mut self, g: &Game, l: &Layout, m: Vec2) {
-        let u = l.u;
-        page(l.panel, u);
-        let p = page_inner(l.panel, u);
+    /// Tab planks and the close button along the top of an overlay page; returns (y, height).
+    fn overlay_tabs(&mut self, g: &Game, p: Rect, u: f32) -> (f32, f32) {
         let pad = 7.0 * u;
         let in_town = g.hero.as_ref().map(|h| !h.in_dungeon).unwrap_or(false);
         let tabs: Vec<(Overlay, String)> = match g.overlay {
@@ -528,6 +599,19 @@ impl Ui {
         if self.button(Rect::new(p.x + p.w - pad - cw, y, cw, th), &close, ts, true, u) {
             self.actions.push(UiAction::Overlay(Overlay::None));
         }
+        (y, th)
+    }
+
+    fn overlay(&mut self, g: &Game, l: &Layout, m: Vec2) {
+        let u = l.u;
+        if g.overlay == Overlay::Tree {
+            self.tree_view(g, l, m);
+            return;
+        }
+        page(l.panel, u);
+        let p = page_inner(l.panel, u);
+        let pad = 7.0 * u;
+        let (y, th) = self.overlay_tabs(g, p, u);
         let mut top = y + th + pad * 0.8;
         if let Some(h) = &g.hero {
             let ns = Self::size(u, 11.0);

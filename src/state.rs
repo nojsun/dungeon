@@ -53,6 +53,14 @@ pub struct Ancestor {
     pub depth: u32,
     pub items: Vec<Item>,
     pub fate: Fate,
+    /// Bilingual short kinship to the previous head ("Daughter", "Cousin"); empty in old saves.
+    #[nserde(default)]
+    pub kin: String,
+    #[nserde(default)]
+    pub spouse: String,
+    /// Children at the time of death (`born_at` holds their age then).
+    #[nserde(default)]
+    pub children: Vec<Child>,
 }
 
 #[derive(Clone, Debug, SerJson, DeJson)]
@@ -222,6 +230,9 @@ pub struct Character {
     pub female: bool,
     /// Bilingual relation to the previous head of the family.
     pub relation: String,
+    /// Bilingual short kinship ("Son", "Niece", "Founder").
+    #[nserde(default)]
+    pub kin: String,
     pub age: u32,
     pub traits: Vec<Trait>,
     pub might: i32,

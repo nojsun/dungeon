@@ -212,7 +212,7 @@ impl Game {
             Some(c) => rows.push(Row {
                 label: tr!("Home: {} -> {}", "Hogar: {} -> {}", home_name(home), home_name(home + 1)),
                 sub: home_perk(home + 1).to_string(),
-                buttons: vec![(tr!("Buy {}g", "Comprar {}o", c), gold >= c, RowAct::BuyHome)],
+                buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", c), gold >= c, RowAct::BuyHome)],
             }),
             None => rows.push(Row { label: tr!("Home: {}", "Hogar: {}", home_name(home)), sub: home_perk(home).to_string(), buttons: vec![] }),
         }
@@ -222,7 +222,7 @@ impl Game {
             rows.push(Row {
                 label: if owned { tr!("{} (yours)", "{} (tuya)", d.name.t()) } else { d.name.t().to_string() },
                 sub: tr!("{} +{} gold a year.", "{} +{} de oro al año.", d.perk.t(), d.income),
-                buttons: if owned { vec![] } else { vec![(tr!("Buy {}g", "Comprar {}o", d.cost), gold >= d.cost, RowAct::BuyBiz(i))] },
+                buttons: if owned { vec![] } else { vec![(tr!("Buy: {} gold", "Comprar: {} oro", d.cost), gold >= d.cost, RowAct::BuyBiz(i))] },
             });
         }
         rows

@@ -49,6 +49,9 @@ async fn main() {
         let before = Snapshot::of(&game);
         ui.update(&mut game, &l, dt);
         sounds(&mut game, &before);
+        if game.combat.is_none() {
+            game.fx.tell = 0;
+        }
         let fx = &mut game.fx;
         fx.hurt = (fx.hurt - dt * 2.5).max(0.0);
         fx.hit = (fx.hit - dt * 4.0).max(0.0);

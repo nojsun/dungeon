@@ -1114,10 +1114,51 @@ impl Renderer {
         // the actor (enemy, fruit, hive...) bobs, lunges and flashes
         let bob = (t * 2.0).sin() * 0.05;
         let lunge = fx.lunge * fx.lunge * 2.2;
-        let pos = m.actor_pos + vec3(0.0, bob, lunge);
-        mat.set_uniform("Flash", vec4(1.0, 1.0, 1.0, fx.hit * 0.8));
+        // a telegraphed attack: each kind has its own pose and glow, so it reads at a glance
+        let (mut off, mut lean, mut turn, mut grow) = (Vec3::ZERO, 0.0, (t * 0.7).sin() * 0.08, 1.0);
+        let mut glow = Vec4::ZERO;
+        if scene.kind == crate::game::SceneKind::Enemy && fx.hit < 0.05 && fx.lunge < 0.05 {
+            let pulse = 0.14 + 0.10 * (t * 5.0).sin();
+            match fx.tell {
+                1 => {
+                    // heavy: rears up and back, swelling
+                    off = vec3(0.0, 0.18 + 0.06 * (t * 3.0).sin(), -0.2);
+                    lean = -0.18;
+                    grow = 1.06;
+                    glow = vec4(0.95, 0.25, 0.15, pulse);
+                }
+                2 => {
+                    // quick: twitching, low and ready
+                    off = vec3((t * 23.0).sin() * 0.05, -0.06, 0.0);
+                    glow = vec4(1.0, 0.85, 0.25, pulse);
+                }
+                3 => {
+                    // feint: weaving side to side
+                    off = vec3((t * 2.4).sin() * 0.4, 0.0, 0.0);
+                    turn = (t * 2.4).cos() * 0.35;
+                    glow = vec4(0.45, 0.70, 1.0, pulse);
+                }
+                4 => {
+                    // grab: leaning in, reaching for you
+                    off = vec3(0.0, 0.0, 0.45 + (t * 4.0).sin() * 0.12);
+                    lean = 0.2;
+                    glow = vec4(0.45, 0.85, 0.35, pulse);
+                }
+                5 => {
+                    // curse: rising, hovering
+                    off = vec3(0.0, 0.32 + (t * 1.6).sin() * 0.1, 0.0);
+                    turn = (t * 1.1).sin() * 0.5;
+                    glow = vec4(0.70, 0.35, 0.95, pulse);
+                }
+                _ => {}
+            }
+        }
+        let pos = m.actor_pos + vec3(0.0, bob, lunge) + off;
+        mat.set_uniform("Flash", if fx.hit > 0.0 { vec4(1.0, 1.0, 1.0, fx.hit * 0.8) } else { glow });
         let gl = unsafe { get_internal_gl() };
-        gl.quad_gl.push_model_matrix(Mat4::from_translation(pos) * Mat4::from_rotation_y((t * 0.7).sin() * 0.08) * Mat4::from_scale(Vec3::splat(m.actor_scale)));
+        gl.quad_gl.push_model_matrix(
+            Mat4::from_translation(pos) * Mat4::from_rotation_y(turn) * Mat4::from_rotation_x(lean) * Mat4::from_scale(Vec3::splat(m.actor_scale * grow)),
+        );
         for mesh in &m.actor {
             draw_mesh(mesh);
         }

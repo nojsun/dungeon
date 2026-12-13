@@ -139,6 +139,8 @@ pub struct Combat {
     pub gold: u32,
     pub look: Look,
     pub log: String,
+    /// What the hero makes of the coming attack: one kind (a clear read) or two (unsure).
+    pub shown: Vec<AtkKind>,
 }
 
 #[derive(Default)]
@@ -149,6 +151,8 @@ pub struct Fx {
     pub hit: f32,
     /// Enemy attack lunge.
     pub lunge: f32,
+    /// Telegraphed intent in combat: 0 none, 1-5 an attack kind (see `AtkKind::ALL`), 6 unclear.
+    pub tell: u8,
 }
 
 pub struct Game {
@@ -490,10 +494,11 @@ impl Game {
         let home = self.world.home;
         let prev = self.world.ancestors.last().map(|a| a.name.clone());
         let r = &mut self.rng;
-        let (female, given, age, relation) = match (&child, &prev) {
+        let (female, given, age, relation, kin) = match (&child, &prev) {
             (Some(c), Some(p)) => {
                 let rel = if c.female { bi!("daughter of {}", "hija de {}", p) } else { bi!("son of {}", "hijo de {}", p) };
-                (c.female, c.name.clone(), 16, rel)
+                let kin = if c.female { bi!("Daughter", "Hija") } else { bi!("Son", "Hijo") };
+                (c.female, c.name.clone(), 16, rel, kin)
             }
             (None, Some(p)) => {
                 let female = r.chance(0.5);
@@ -507,12 +512,14 @@ impl Game {
                     (_, false) => ("uncle", "tío", 30, 50),
                     (_, true) => ("aunt", "tía", 30, 50),
                 };
-                (female, given_name(r, female), r.range(lo, hi) as u32, crate::i18n::both(format!("{en} of {p}"), format!("{es} de {p}")))
+                let kin = crate::i18n::both(capitalize(en), capitalize(es));
+                (female, given_name(r, female), r.range(lo, hi) as u32, crate::i18n::both(format!("{en} of {p}"), format!("{es} de {p}")), kin)
             }
             _ => {
                 let female = r.chance(0.5);
                 let rel = if female { bi!("founder of the line", "fundadora del linaje") } else { bi!("founder of the line", "fundador del linaje") };
-                (female, given_name(r, female), r.range(16, 26) as u32, rel)
+                let kin = if female { bi!("Founder", "Fundadora") } else { bi!("Founder", "Fundador") };
+                (female, given_name(r, female), r.range(16, 26) as u32, rel, kin)
             }
         };
         let mut traits: Vec<Trait> = child.as_ref().map(|c| vec![c.talent]).unwrap_or_default();
@@ -553,6 +560,7 @@ impl Game {
             name: format!("{given} {}", self.world.family),
             female,
             relation,
+            kin,
             age,
             traits,
             might,
@@ -650,7 +658,7 @@ impl Game {
         for c in self.world.children.iter_mut() {
             c.born_at = h.age.saturating_sub(c.born_at);
         }
-        self.world.spouse = None;
+        let spouse = self.world.spouse.take().unwrap_or_default();
         let items = if h.in_dungeon { h.all_items() } else { vec![] };
         let kept = if h.in_dungeon { h.gold / 2 } else { h.gold };
         self.world.family_gold += kept;
@@ -674,6 +682,9 @@ impl Game {
             depth: h.depth.max(1),
             items,
             fate,
+            kin: h.kin.clone(),
+            spouse,
+            children: self.world.children.clone(),
         });
         let fate_txt = match fate {
             Fate::Sporebound => tr!(
@@ -1050,7 +1061,7 @@ impl Game {
 
     pub fn upgrade_cost(&self, it: &Item) -> u32 {
         let own = if self.world.has_biz(Biz::Smithy) { 0.7 } else { 1.0 };
-        ((20.0 + it.def().value as f32 * 0.5) * (it.lvl as f32 + 1.0) * self.world.smith_mult() * own).round() as u32
+        ((12.0 + it.def().value as f32 * 0.4) * (it.lvl as f32 + 1.0) * self.world.smith_mult() * own).round() as u32
     }
 
     fn stat_line(it: &Item) -> String {
@@ -1098,21 +1109,21 @@ impl Game {
                     rows.push(Row {
                         label: it.name(),
                         sub: tr!("Worth {} gold in calmer times.", "Vale {} de oro en tiempos tranquilos.", it.base_value()),
-                        buttons: vec![(tr!("Sell {}g", "Vender {}o", p), true, RowAct::Sell(i))],
+                        buttons: vec![(tr!("Sell: {} gold", "Vender: {} oro", p), true, RowAct::Sell(i))],
                     });
                 }
                 if let Some(w) = h.weapon {
                     rows.push(Row {
                         label: tr!("{} (equipped)", "{} (equipada)", w.name()),
                         sub: tr!("Your weapon.", "Tu arma."),
-                        buttons: vec![(tr!("Sell {}g", "Vender {}o", self.sell_price(&w)), true, RowAct::SellWeapon)],
+                        buttons: vec![(tr!("Sell: {} gold", "Vender: {} oro", self.sell_price(&w)), true, RowAct::SellWeapon)],
                     });
                 }
                 if let Some(a) = h.armor {
                     rows.push(Row {
                         label: tr!("{} (equipped)", "{} (equipada)", a.name()),
                         sub: tr!("Your armour.", "Tu armadura."),
-                        buttons: vec![(tr!("Sell {}g", "Vender {}o", self.sell_price(&a)), true, RowAct::SellArmor)],
+                        buttons: vec![(tr!("Sell: {} gold", "Vender: {} oro", self.sell_price(&a)), true, RowAct::SellArmor)],
                     });
                 }
             }
@@ -1120,10 +1131,32 @@ impl Game {
                 for (i, (id, _)) in MARKET_STOCK.iter().enumerate() {
                     let it = Item::new(*id);
                     let p = self.buy_price(i);
+                    let d = it.def();
+                    // say plainly what the purchase changes
+                    let worth = match d.kind {
+                        Kind::Food => tr!("{:.1} gold per food point. ", "{:.1} oro por punto de comida. ", p as f32 / d.food.max(1) as f32),
+                        Kind::Weapon => {
+                            let now = h.weapon.map(|w| w.attack()).unwrap_or(0);
+                            if it.attack() > now {
+                                tr!("+{} attack over what you carry. ", "+{} de ataque sobre lo que llevas. ", it.attack() - now)
+                            } else {
+                                tr!("No better than your weapon. ", "No mejora tu arma. ")
+                            }
+                        }
+                        Kind::Armor => {
+                            let now = h.armor.map(|a| a.defense()).unwrap_or(0);
+                            if it.defense() > now {
+                                tr!("Blocks {} more damage per hit. ", "Bloquea {} de daño más por golpe. ", it.defense() - now)
+                            } else {
+                                tr!("No better than your armour. ", "No mejora tu armadura. ")
+                            }
+                        }
+                        _ => String::new(),
+                    };
                     rows.push(Row {
                         label: it.name(),
-                        sub: format!("{}{}", Self::stat_line(&it), it.def().desc.t()),
-                        buttons: vec![(tr!("Buy {}g", "Comprar {}o", p), h.gold >= p && h.pack.len() < PACK_SIZE, RowAct::Buy(i))],
+                        sub: format!("{}{}{}", Self::stat_line(&it), worth, d.desc.t()),
+                        buttons: vec![(tr!("Buy: {} gold", "Comprar: {} oro", p), h.gold >= p && h.pack.len() < PACK_SIZE, RowAct::Buy(i))],
                     });
                 }
             }
@@ -1132,7 +1165,7 @@ impl Game {
                 let slots = [(tr!("Weapon", "Arma"), h.weapon, RowAct::UpgradeWeapon), (tr!("Armour", "Armadura"), h.armor, RowAct::UpgradeArmor)];
                 for (slot, it, act) in slots {
                     match it {
-                        Some(it) if it.lvl < 3 => {
+                        Some(it) if it.lvl < max_level(it.id) => {
                             let mut c = self.upgrade_cost(&it);
                             if ore {
                                 c /= 2;
@@ -1144,8 +1177,8 @@ impl Game {
                             };
                             rows.push(Row {
                                 label: format!("{slot}: {}", it.name()),
-                                sub: format!("{}{}", tr!("Upgrade to +{}: one more point.", "Mejorar a +{}: un punto más.", it.lvl + 1), tip),
-                                buttons: vec![(tr!("Upgrade {}g", "Mejorar {}o", c), h.gold >= c, act)],
+                                sub: format!("{}{}", tr!("Upgrade to +{} (max +{}): one more point.", "Mejorar a +{} (máx. +{}): un punto más.", it.lvl + 1, max_level(it.id)), tip),
+                                buttons: vec![(tr!("Upgrade: {} gold", "Mejorar: {} oro", c), h.gold >= c, act)],
                             });
                         }
                         Some(it) => rows.push(Row { label: format!("{slot}: {}", it.name()), sub: tr!("Fully upgraded.", "Mejorado al máximo."), buttons: vec![] }),
@@ -1335,7 +1368,7 @@ impl Game {
                         c /= 2;
                     }
                     let h = self.h();
-                    if h.gold >= c && it.lvl < 3 {
+                    if h.gold >= c && it.lvl < max_level(it.id) {
                         h.gold -= c;
                         if ore {
                             h.take(ItemId::SilverOre);
@@ -1395,6 +1428,7 @@ impl Game {
             gold,
             look,
             log: intro.unwrap_or_else(|| def.intro.t().to_string()),
+            shown: vec![],
         });
         self.combat_card();
     }
@@ -1402,6 +1436,7 @@ impl Game {
     pub fn combat_card(&mut self) {
         let h = self.hero.as_ref().unwrap();
         let reads = h.wits >= 7 || h.has_trait(Trait::Scholar);
+        let wits = h.wits;
         let heal_item = h.pack.iter().filter(|i| i.def().heal > 0).max_by_key(|i| i.def().heal).map(|i| i.name());
         let flee_p = self.flee_chance();
         let c = self.combat.as_ref().unwrap();
@@ -1413,14 +1448,38 @@ impl Game {
             body.push_str("\n\n");
         }
         body.push_str(atk.tell.t());
-        if reads {
-            body.push_str(&tr!("\n(You read it: {}.)", "\n(Lo adivinas: {}.)", atk.kind.label()));
+        // read the attack: sharp minds always do, others are sometimes torn between two
+        let kind = atk.kind;
+        let clear = reads || self.rng.chance(0.55 + wits as f32 * 0.05);
+        let shown = if clear {
+            vec![kind]
+        } else if self.rng.chance(0.5) {
+            vec![kind, kind.decoy()]
+        } else {
+            vec![kind.decoy(), kind]
+        };
+        if shown.len() == 1 {
+            body.push_str(&tr!("\n\nYou read it: {}.", "\n\nLo adivinas: {}.", kind.label()));
+        } else {
+            body.push_str(&tr!(
+                "\n\n{} or {}? You can't tell.",
+                "\n\n¿{} o {}? No lo tienes claro.",
+                capitalize(shown[0].label()),
+                shown[1].label()
+            ));
         }
+        self.fx.tell = if shown.len() == 1 { kind.index() + 1 } else { 6 };
+        let counters = |r: Resp| shown.iter().any(|k| best_answer(*k) == r);
+        let hint = |r: Resp, en: &str, es: &str| {
+            let t = if crate::i18n::es() { es } else { en }.to_string();
+            if counters(r) { format!("» {t}") } else { t }
+        };
         let mut choices = vec![
-            ch(tr!("Strike", "Atacar"), |g| g.combat_turn(Resp::Strike)),
-            ch(tr!("Guard", "Cubrirse"), |g| g.combat_turn(Resp::Guard)),
-            ch(tr!("Dodge", "Esquivar"), |g| g.combat_turn(Resp::Dodge)),
+            ch_req(tr!("Strike", "Atacar"), hint(Resp::Strike, "beats feints and curses", "vence fintas y maldiciones"), true, |g| g.combat_turn(Resp::Strike)),
+            ch_req(tr!("Guard", "Cubrirse"), hint(Resp::Guard, "beats quick strikes", "vence ataques rápidos"), true, |g| g.combat_turn(Resp::Guard)),
+            ch_req(tr!("Dodge", "Esquivar"), hint(Resp::Dodge, "beats heavy blows and grabs", "vence golpes pesados y agarres"), true, |g| g.combat_turn(Resp::Dodge)),
         ];
+
         match heal_item {
             Some(n) => choices.push(ch(tr!("Use {}", "Usar {}", n), |g| g.combat_turn(Resp::Heal))),
             None => choices.push(ch_req(tr!("Use a healing item", "Usar un objeto curativo"), tr!("none in your pack", "no tienes ninguno"), false, |_| {})),
@@ -1435,6 +1494,9 @@ impl Game {
         // keep the same backdrop through the whole fight
         if self.card.scene.kind == SceneKind::Enemy {
             scene.seed = self.card.scene.seed;
+        }
+        if let Some(c) = self.combat.as_mut() {
+            c.shown = shown;
         }
         self.show(Card { title, body, scene, choices, tone: Tone::Danger, tick: true });
     }
@@ -1701,6 +1763,59 @@ mod tests {
 
     /// Plays thousands of random decisions across many generations, in both languages,
     /// checking that every card is playable and nothing panics.
+    /// A family of four generations: married with children, a cousin taking over, and so on.
+    fn sample_family() -> Game {
+        let dir = std::env::temp_dir().join(format!("lb_tree_{}", std::process::id()));
+        std::env::set_var("XDG_DATA_HOME", &dir);
+        std::env::set_var("HOME", &dir);
+        let mut g = Game::new(42);
+        g.world = World::new(&mut Rng::new(42));
+        g.hero = None;
+        g.new_hero(None);
+        let kid = |name: &str, female: bool, born_at: u32| Child { name: name.into(), born_at, talent: Trait::Lucky, female };
+        let plan: [(bool, Vec<Child>, usize); 4] = [
+            (true, vec![kid("Anke", true, 22), kid("Bartek", false, 25), kid("Jonas", false, 28)], 1),
+            (false, vec![], 0),
+            (true, vec![kid("Zofia", true, 24), kid("Emil", false, 27)], 0),
+            (true, vec![kid("Greta", true, 20), kid("Lukas", false, 23)], 9),
+        ];
+        for (married, kids, heir) in plan {
+            if married {
+                let female = !g.h().female;
+                g.world.spouse = Some(format!("{} Nowak", given_name(&mut g.rng, female)));
+            }
+            let age = g.h().age.max(30);
+            g.h().age = age;
+            g.world.children = kids.into_iter().map(|mut c| { c.born_at = c.born_at.min(age); c }).collect();
+            if heir == 9 {
+                break;
+            }
+            g.die(bi2("was slain by a Cave Gnawer", "fue abatido por un Roedor"));
+            g.advance_generation();
+            let child = g.world.children.get(heir).cloned();
+            g.new_hero(child);
+        }
+        g
+    }
+
+    #[test]
+    fn family_tree_shape() {
+        let g = sample_family();
+        let rows = g.family_tree();
+        // founder, 3 siblings, cousin, 2 siblings with the hero, hero's 2 children
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[1].people.len(), 3);
+        assert_eq!(rows[1].head, Some(1));
+        assert!(matches!(rows[2].link, TreeLink::Relative(_)));
+        assert_eq!(rows[3].people.len(), 2);
+        assert!(rows[3].people[0].0.you && rows[3].people[0].1.is_some());
+        assert_eq!(rows[4].head, None);
+        if let Ok(p) = std::env::var("LB_DUMP_SAVE") {
+            use nanoserde::SerJson;
+            std::fs::write(p, Save { version: SAVE_VERSION, world: g.world.clone(), hero: g.hero.clone() }.serialize_json()).unwrap();
+        }
+    }
+
     #[test]
     fn random_playthrough() {
         let dir = std::env::temp_dir().join(format!("lb_test_{}", std::process::id()));
@@ -1756,5 +1871,235 @@ mod tests {
         let back = Save::deserialize_json(&txt).expect("parse");
         assert_eq!(back.world.family, s.world.family);
         assert_eq!(back.world.resources.len(), 5);
+    }
+}
+
+// ---- family tree ------------------------------------------------------------------------
+
+/// One person on the family tree.
+#[derive(Clone, Debug)]
+pub struct TreeNode {
+    pub name: String,
+    pub female: bool,
+    pub age: u32,
+    /// Short kinship or role, localised ("Daughter", "Wife", "Founder").
+    pub role: String,
+    /// Second line, localised ("Died at 34", "Age 16").
+    pub note: String,
+    /// Longer text shown when the card is tapped.
+    pub detail: String,
+    pub dead: bool,
+    pub you: bool,
+    pub fate: Option<Fate>,
+    /// Drives the procedural portrait.
+    pub seed: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TreeLink {
+    /// The founder's row.
+    Root,
+    /// Children of the couple above.
+    Children,
+    /// A relative who took over (dashed line, with this label).
+    Relative(String),
+}
+
+/// A row of the tree: people with their optional spouse, and which one continues the line.
+#[derive(Clone, Debug)]
+pub struct TreeRow {
+    pub people: Vec<(TreeNode, Option<TreeNode>)>,
+    pub head: Option<usize>,
+    pub link: TreeLink,
+}
+
+fn hash_str(s: &str) -> u64 {
+    // FNV-1a
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
+    h
+}
+
+pub fn fate_text(f: Fate) -> String {
+    match f {
+        Fate::Resting => tr!("lies unburied below", "yace sin sepultura allá abajo"),
+        Fate::Sporebound => tr!("walks below, taken by spores", "camina abajo, tomado por las esporas"),
+        Fate::Hollowed => tr!("walks below, held by the cursed blade", "camina abajo, preso de la hoja maldita"),
+        Fate::Departed => tr!("buried in the village", "enterrado en la aldea"),
+        Fate::Buried => tr!("laid to rest below by kin", "sepultado abajo por su familia"),
+        Fate::Looted => tr!("bones picked clean by kin", "huesos despojados por su familia"),
+        Fate::Freed => tr!("put to rest by kin", "liberado por su familia"),
+    }
+}
+
+fn child_node(c: &Child, age: u32, family: &str) -> TreeNode {
+    let role = if c.female { tr!("Daughter", "Hija") } else { tr!("Son", "Hijo") };
+    TreeNode {
+        name: c.name.clone(),
+        female: c.female,
+        age,
+        role: role.clone(),
+        note: tr!("Age {}", "Edad {}", age),
+        detail: tr!("{} {}. {}: {}", "{} {}. {}: {}", c.name, family, c.talent.name(), c.talent.desc()),
+        dead: false,
+        you: false,
+        fate: None,
+        seed: hash_str(&c.name) ^ (c.female as u64) << 7,
+    }
+}
+
+fn spouse_node(name: &str, female: bool, age: u32, dead: bool) -> TreeNode {
+    let role = if female { tr!("Wife", "Esposa") } else { tr!("Husband", "Esposo") };
+    TreeNode {
+        name: name.split(' ').next().unwrap_or(name).to_string(),
+        female,
+        age,
+        role: role.clone(),
+        note: String::new(),
+        detail: tr!("{}, married into the family.", "{}, casado/a con la familia.", name),
+        dead,
+        you: false,
+        fate: None,
+        seed: hash_str(name) ^ 0x5bd1_e995,
+    }
+}
+
+impl Game {
+    /// The family as rows of couples, from the founder down to the current hero's children.
+    pub fn family_tree(&self) -> Vec<TreeRow> {
+        let w = &self.world;
+        let mut rows: Vec<TreeRow> = vec![];
+        // every head of the family, the living hero last
+        struct Head<'a> {
+            node: TreeNode,
+            kin_en: String,
+            spouse: Option<TreeNode>,
+            children: Vec<(&'a Child, u32)>,
+        }
+        let mut heads: Vec<Head> = vec![];
+        for a in &w.ancestors {
+            let kin = if a.kin.is_empty() { a.relation.split(" of ").next().unwrap_or("").to_string() } else { a.kin.clone() };
+            let role = capitalize(pick(&kin));
+            let cause = capitalize(a.cause_text());
+            heads.push(Head {
+                node: TreeNode {
+                    name: a.first_name().to_string(),
+                    female: a.female,
+                    age: a.age,
+                    role,
+                    note: tr!("Died at {}", "Murió a los {}", a.age),
+                    detail: tr!(
+                        "{}, gen {}. {}. {} at {}, depth {}. Now {}.",
+                        "{}, gen {}. {}. {} a los {}, profundidad {}. Ahora {}.",
+                        a.name,
+                        a.generation,
+                        capitalize(pick(&a.relation)),
+                        cause,
+                        a.age,
+                        a.depth,
+                        fate_text(a.fate)
+                    ),
+                    dead: true,
+                    you: false,
+                    fate: Some(a.fate),
+                    seed: hash_str(&a.name) ^ (a.female as u64) << 7,
+                },
+                kin_en: kin.split(crate::i18n::SEP).next().unwrap_or("").to_lowercase(),
+                spouse: if a.spouse.is_empty() { None } else { Some(spouse_node(&a.spouse, !a.female, a.age, true)) },
+                children: a.children.iter().map(|c| (c, c.born_at)).collect(),
+            });
+        }
+        if let Some(h) = &self.hero {
+            heads.push(Head {
+                node: TreeNode {
+                    name: h.first_name().to_string(),
+                    female: h.female,
+                    age: h.age,
+                    role: tr!("You", "Tú"),
+                    note: tr!("Age {}", "Edad {}", h.age),
+                    detail: tr!("{}, gen {}. {}. Age {}.", "{}, gen {}. {}. Edad {}.", h.name, w.generation, capitalize(pick(&h.relation)), h.age),
+                    dead: false,
+                    you: true,
+                    fate: None,
+                    seed: hash_str(&h.name) ^ (h.female as u64) << 7,
+                },
+                kin_en: if h.kin.is_empty() { h.relation.split(" of ").next().unwrap_or("").to_string() } else { pick_en(&h.kin) }.to_lowercase(),
+                spouse: w.spouse.as_ref().map(|s| spouse_node(s, !h.female, h.age, false)),
+                children: w.children.iter().map(|c| (c, h.age.saturating_sub(c.born_at))).collect(),
+            });
+        }
+        let n = heads.len();
+        for i in 0..n {
+            let is_child = heads[i].kin_en.starts_with("son") || heads[i].kin_en.starts_with("daughter");
+            let me = TreeNode { ..heads[i].node.clone() };
+            let my_spouse = heads[i].spouse.clone();
+            if i > 0 && is_child && !heads[i - 1].children.is_empty() {
+                // the heir stands among the siblings
+                let mut people = vec![];
+                let mut head = None;
+                let full = &w.ancestors.get(i).map(|a| a.name.clone()).or_else(|| self.hero.as_ref().map(|h| h.name.clone())).unwrap_or_default();
+                for (c, age) in &heads[i - 1].children {
+                    if head.is_none() && full.starts_with(&format!("{} ", c.name)) {
+                        head = Some(people.len());
+                        people.push((me.clone(), my_spouse.clone()));
+                    } else {
+                        people.push((child_node(c, *age, &w.family), None));
+                    }
+                }
+                if head.is_none() {
+                    head = Some(people.len());
+                    people.push((me, my_spouse));
+                }
+                rows.push(TreeRow { people, head, link: TreeLink::Children });
+            } else {
+                let link = if i == 0 {
+                    TreeLink::Root
+                } else if is_child {
+                    TreeLink::Children
+                } else {
+                    TreeLink::Relative(me.role.clone())
+                };
+                rows.push(TreeRow { people: vec![(me, my_spouse)], head: Some(0), link });
+            }
+        }
+        // the last head's children, if no heir has been chosen from them yet
+        if let Some(last) = heads.last() {
+            if !last.children.is_empty() {
+                let people = last.children.iter().map(|(c, age)| (child_node(c, *age, &w.family), None)).collect();
+                rows.push(TreeRow { people, head: None, link: TreeLink::Children });
+            }
+        }
+        rows
+    }
+}
+
+fn pick_en(s: &str) -> String {
+    s.split(crate::i18n::SEP).next().unwrap_or(s).to_string()
+}
+
+/// The answer that takes no damage from an attack kind.
+pub fn best_answer(k: AtkKind) -> Resp {
+    match k {
+        AtkKind::Heavy | AtkKind::Grab => Resp::Dodge,
+        AtkKind::Swift => Resp::Guard,
+        AtkKind::Feint | AtkKind::Hex => Resp::Strike,
+    }
+}
+
+#[cfg(test)]
+mod economy {
+    use super::*;
+
+    /// Nothing in the market can be bought and sold back at a profit, even with every bonus.
+    #[test]
+    fn no_market_arbitrage() {
+        for (id, price) in MARKET_STOCK {
+            let best_sell = item(*id).value as f32 * 1.15 * 1.2 * if item(*id).kind == Kind::Herb { 1.3 } else { 1.0 };
+            let cheapest_buy = *price as f32 * 0.85;
+            assert!(best_sell.round() <= cheapest_buy.round(), "{:?}: sells {best_sell} buys {cheapest_buy}", id);
+        }
     }
 }

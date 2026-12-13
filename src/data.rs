@@ -79,10 +79,10 @@ pub fn item(id: ItemId) -> ItemDef {
     use ItemId::*;
     use Kind::*;
     match id {
-        StaleBread => ItemDef { food: 2, ..d(L("Stale Bread", "Pan Duro"), Food, 2, L("Hard as a brick. Still food.", "Duro como un ladrillo. Pero es comida.")) },
+        StaleBread => ItemDef { food: 2, ..d(L("Stale Bread", "Pan Duro"), Food, 1, L("Hard as a brick. Still food.", "Duro como un ladrillo. Pero es comida.")) },
         EmberFig => ItemDef { food: 3, heal: 2, ..d(L("Ember Fig", "Higo de Ascua"), Food, 6, L("Warm to the touch, sweet as honey.", "Tibio al tacto, dulce como la miel.")) },
-        DriedMeat => ItemDef { food: 4, ..d(L("Dried Meat", "Carne Seca"), Food, 5, L("Salted strips. Best not to ask.", "Tiras saladas. Mejor no preguntar.")) },
-        TravelRation => ItemDef { food: 6, ..d(L("Travel Ration", "Ración de Viaje"), Food, 9, L("Oats, lard and nuts, wrapped in wax cloth.", "Avena, manteca y nueces envueltas en tela encerada.")) },
+        DriedMeat => ItemDef { food: 4, ..d(L("Dried Meat", "Carne Seca"), Food, 2, L("Salted strips. Best not to ask.", "Tiras saladas. Mejor no preguntar.")) },
+        TravelRation => ItemDef { food: 6, ..d(L("Travel Ration", "Ración de Viaje"), Food, 3, L("Oats, lard and nuts, wrapped in wax cloth.", "Avena, manteca y nueces envueltas en tela encerada.")) },
         Honeycomb => ItemDef { food: 5, heal: 4, ..d(L("Cave Honeycomb", "Panal de la Cueva"), Food, 14, L("Pale honey from bees that never saw the sun.", "Miel pálida de abejas que nunca vieron el sol.")) },
         Glowcap => ItemDef { food: 1, ..d(L("Glowcap", "Hongo Brillante"), Herb, 9, L("Alchemists pay well. Eating it is a gamble.", "Los alquimistas pagan bien. Comerlo es una apuesta.")) },
         SilverOre => d(L("Silver Ore", "Mena de Plata"), Ore, 14, L("A fist-sized lump veined with silver. Smiths want it.", "Un trozo del tamaño de un puño, veteado de plata. Los herreros lo quieren.")),
@@ -96,17 +96,17 @@ pub fn item(id: ItemId) -> ItemDef {
         MatriarchHeart => d(L("Matriarch's Heart", "Corazón de la Matriarca"), Relic, 150, L("A knot of mycelium that hums a lullaby.", "Un nudo de micelio que tararea una nana.")),
         DrownedCrown => d(L("Drowned Crown", "Corona Ahogada"), Relic, 220, L("Coral-crusted gold. The king will not need it now.", "Oro cubierto de coral. El rey ya no la necesitará.")),
         RustedSword => ItemDef { attack: 1, ..d(L("Rusted Sword", "Espada Oxidada"), Weapon, 8, L("Better than your fists. Barely.", "Mejor que tus puños. Apenas.")) },
-        IronSword => ItemDef { attack: 2, ..d(L("Iron Sword", "Espada de Hierro"), Weapon, 32, L("Honest steel from the village smith.", "Acero honrado del herrero del pueblo.")) },
-        WarAxe => ItemDef { attack: 3, ..d(L("Bearded War Axe", "Hacha de Guerra Barbada"), Weapon, 60, L("Heavy, hungry, reliable.", "Pesada, hambrienta, fiable.")) },
-        CursedBlade => ItemDef { attack: 5, cursed: true, ..d(L("Cursed Blade", "Hoja Maldita"), Weapon, 70, L("Cuts deep. Drinks a little of you every few steps.", "Corta hondo. Bebe un poco de ti cada pocos pasos.")) },
-        LeatherJerkin => ItemDef { defense: 1, ..d(L("Leather Jerkin", "Jubón de Cuero"), Armor, 22, L("Boiled leather, stitched twice.", "Cuero hervido, cosido dos veces.")) },
-        ChainShirt => ItemDef { defense: 2, ..d(L("Chain Shirt", "Cota de Malla"), Armor, 64, L("Rings of iron that sing when you move.", "Anillas de hierro que cantan al moverte.")) },
-        WardenPlate => ItemDef { defense: 3, ..d(L("Warden-stone Plate", "Coraza de Piedra Guardiana"), Armor, 140, L("Carved from a fallen Warden. Warm against the skin.", "Tallada de un Guardián caído. Tibia contra la piel.")) },
-        Torch => d(L("Torch", "Antorcha"), Tool, 4, L("Pitch and rag. Lights dark places. Burns out.", "Brea y trapo. Ilumina lugares oscuros. Se consume.")),
-        SporeMask => d(L("Spore Mask", "Máscara de Esporas"), Tool, 18, L("Waxed linen and charcoal. Keeps the Grotto out of your lungs.", "Lino encerado y carbón. Mantiene la Gruta fuera de tus pulmones.")),
-        Rope => d(L("Rope", "Cuerda"), Tool, 8, L("Thirty feet of hemp. Opens shafts and sheer drops.", "Diez metros de cáñamo. Abre pozos y caídas a pique.")),
-        Lockpick => d(L("Lockpick", "Ganzúa"), Tool, 6, L("Bent wire. Might snap in a stubborn lock.", "Alambre doblado. Puede romperse en una cerradura terca.")),
-        Draught => ItemDef { heal: 9, ..d(L("Healing Draught", "Tónico Curativo"), Potion, 14, L("Bitter red tonic. Also burns out spore rot.", "Tónico rojo y amargo. También quema la podredumbre de esporas.")) },
+        IronSword => ItemDef { attack: 3, ..d(L("Iron Sword", "Espada de Hierro"), Weapon, 19, L("Honest steel from the village smith.", "Acero honrado del herrero del pueblo.")) },
+        WarAxe => ItemDef { attack: 5, ..d(L("Bearded War Axe", "Hacha de Guerra Barbada"), Weapon, 41, L("Heavy, hungry, reliable.", "Pesada, hambrienta, fiable.")) },
+        CursedBlade => ItemDef { attack: 7, cursed: true, ..d(L("Cursed Blade", "Hoja Maldita"), Weapon, 70, L("Cuts deep. Drinks a little of you every few steps.", "Corta hondo. Bebe un poco de ti cada pocos pasos.")) },
+        LeatherJerkin => ItemDef { defense: 1, ..d(L("Leather Jerkin", "Jubón de Cuero"), Armor, 11, L("Boiled leather, stitched twice.", "Cuero hervido, cosido dos veces.")) },
+        ChainShirt => ItemDef { defense: 3, ..d(L("Chain Shirt", "Cota de Malla"), Armor, 38, L("Rings of iron that sing when you move.", "Anillas de hierro que cantan al moverte.")) },
+        WardenPlate => ItemDef { defense: 4, ..d(L("Warden-stone Plate", "Coraza de Piedra Guardiana"), Armor, 140, L("Carved from a fallen Warden. Warm against the skin.", "Tallada de un Guardián caído. Tibia contra la piel.")) },
+        Torch => d(L("Torch", "Antorcha"), Tool, 2, L("Pitch and rag. Lights dark places. Burns out.", "Brea y trapo. Ilumina lugares oscuros. Se consume.")),
+        SporeMask => d(L("Spore Mask", "Máscara de Esporas"), Tool, 9, L("Waxed linen and charcoal. Keeps the Grotto out of your lungs.", "Lino encerado y carbón. Mantiene la Gruta fuera de tus pulmones.")),
+        Rope => d(L("Rope", "Cuerda"), Tool, 3, L("Thirty feet of hemp. Opens shafts and sheer drops.", "Diez metros de cáñamo. Abre pozos y caídas a pique.")),
+        Lockpick => d(L("Lockpick", "Ganzúa"), Tool, 2, L("Bent wire. Might snap in a stubborn lock.", "Alambre doblado. Puede romperse en una cerradura terca.")),
+        Draught => ItemDef { heal: 9, ..d(L("Healing Draught", "Tónico Curativo"), Potion, 6, L("Bitter red tonic. Also burns out spore rot.", "Tónico rojo y amargo. También quema la podredumbre de esporas.")) },
     }
 }
 
@@ -145,20 +145,31 @@ impl Item {
 }
 
 /// What the village market sells, with base prices.
+/// Base market prices. Bigger food is cheaper per point (and saves pack space); gear is priced
+/// so one good dive pays for the next step up.
 pub const MARKET_STOCK: &[(ItemId, u32)] = &[
     (ItemId::StaleBread, 3),
-    (ItemId::DriedMeat, 7),
-    (ItemId::TravelRation, 12),
-    (ItemId::Torch, 5),
-    (ItemId::Rope, 10),
-    (ItemId::Lockpick, 8),
-    (ItemId::SporeMask, 26),
-    (ItemId::Draught, 16),
-    (ItemId::IronSword, 42),
-    (ItemId::WarAxe, 85),
-    (ItemId::LeatherJerkin, 30),
-    (ItemId::ChainShirt, 90),
+    (ItemId::DriedMeat, 5),
+    (ItemId::TravelRation, 7),
+    (ItemId::Torch, 4),
+    (ItemId::Rope, 7),
+    (ItemId::Lockpick, 5),
+    (ItemId::SporeMask, 18),
+    (ItemId::Draught, 12),
+    (ItemId::IronSword, 35),
+    (ItemId::WarAxe, 75),
+    (ItemId::LeatherJerkin, 20),
+    (ItemId::ChainShirt, 70),
 ];
+
+/// How far the smith can improve a piece: junk takes one upgrade, good steel three.
+pub fn max_level(id: ItemId) -> u8 {
+    match id {
+        ItemId::RustedSword => 1,
+        ItemId::LeatherJerkin => 2,
+        _ => 3,
+    }
+}
 
 // ---------------------------------------------------------------- combat
 
@@ -172,6 +183,35 @@ pub enum AtkKind {
 }
 
 impl AtkKind {
+    pub const ALL: [AtkKind; 5] = [AtkKind::Heavy, AtkKind::Swift, AtkKind::Feint, AtkKind::Grab, AtkKind::Hex];
+
+    /// Short name for the intent badge.
+    pub fn short(self) -> &'static str {
+        match self {
+            AtkKind::Heavy => L("Heavy blow", "Golpe pesado"),
+            AtkKind::Swift => L("Quick strike", "Ataque rápido"),
+            AtkKind::Feint => L("Feint", "Finta"),
+            AtkKind::Grab => L("Grab", "Agarre"),
+            AtkKind::Hex => L("Curse", "Maldición"),
+        }
+        .t()
+    }
+
+    /// What a less sharp eye might mistake this attack for (always needs a different answer).
+    pub fn decoy(self) -> AtkKind {
+        match self {
+            AtkKind::Heavy => AtkKind::Feint,
+            AtkKind::Feint => AtkKind::Heavy,
+            AtkKind::Swift => AtkKind::Grab,
+            AtkKind::Grab => AtkKind::Swift,
+            AtkKind::Hex => AtkKind::Heavy,
+        }
+    }
+
+    pub fn index(self) -> u8 {
+        AtkKind::ALL.iter().position(|k| *k == self).unwrap_or(0) as u8
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             AtkKind::Heavy => L("a heavy blow", "un golpe pesado"),
