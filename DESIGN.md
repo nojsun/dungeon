@@ -26,8 +26,9 @@ the marks your ancestors left.
   amounts (stale bread 2 ... travel ration 6). Starving costs health.
 - **Aging**: 12 decisions = 1 year. Past 55, each year carries a growing chance of dying in bed.
 - **Area items**: torches for the dark Drowned Vault and dark galleries (burn out after 6
-  decisions), spore masks for the Glowcap Grotto (without one, infection grows; at 3 you are
-  consumed), rope for shafts, lockpicks for doors.
+  decisions), spore masks for the Glowcap Grotto (without one, spore rot grows in 3 stages
+  and drains 1 health every 4, 3 or 2 decisions, like the cursed blade; a draught or shrine
+  burns a stage out), rope for shafts, lockpicks for doors.
 
 ## Combat
 

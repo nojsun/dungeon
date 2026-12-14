@@ -86,6 +86,15 @@ pub fn ch(label: impl Into<String>, f: impl FnOnce(&mut Game) + 'static) -> Choi
 }
 
 /// A choice with a hint; disabled choices stay visible (greyed) so players learn what they need.
+/// Decisions between each health point the spore rot takes, by stage.
+pub fn rot_every(rot: u32) -> u32 {
+    match rot {
+        1 => 4,
+        2 => 3,
+        _ => 2,
+    }
+}
+
 pub fn ch_req(label: impl Into<String>, hint: impl Into<String>, enabled: bool, f: impl FnOnce(&mut Game) + 'static) -> Choice {
     Choice { label: label.into(), hint: hint.into(), enabled, act: Some(Box::new(f)) }
 }
@@ -448,6 +457,13 @@ impl Game {
             self.hurt(1, bi!("was drained dry by a cursed blade", "fue desangrado por una hoja maldita"));
             self.note(tr!("The cursed blade drinks from you. (-1 health)", "La hoja maldita bebe de ti. (-1 salud)"));
         }
+        // spore rot eats away slowly; the worse it is, the faster
+        let h = self.h();
+        let rot = h.infection;
+        if rot > 0 && h.decisions % rot_every(rot) == 0 {
+            self.hurt(1, bi!("was consumed by the mycelium", "fue consumido por el micelio"));
+            self.note(tr!("The rot feeds on you. (-1 health)", "La podredumbre se alimenta de ti. (-1 salud)"));
+        }
         // the deeper realms each have their own hazard, warded off by one item
         let h = self.h();
         let decisions = h.decisions;
@@ -491,20 +507,27 @@ impl Game {
     pub fn infect(&mut self) {
         self.sfx.push(Sfx::Spore);
         let h = self.h();
+        if h.infection >= 3 {
+            self.note(tr!(
+                "The spores find nothing left to take root in. Get a draught or a shrine, or get out.",
+                "Las esporas no encuentran dónde arraigar. Busca un tónico o un santuario, o sal."
+            ));
+            return;
+        }
         h.infection += 1;
         match h.infection {
             1 => self.note(tr!(
-                "Your skin itches. Pale threads grow under your nails. (Spore rot 1/3)",
-                "Te pica la piel. Crecen hilos pálidos bajo tus uñas. (Podredumbre 1/3)"
+                "Your skin itches. Pale threads grow under your nails. (Spore rot 1/3: -1 health every 4 decisions)",
+                "Te pica la piel. Crecen hilos pálidos bajo tus uñas. (Podredumbre 1/3: -1 salud cada 4 decisiones)"
             )),
             2 => self.note(tr!(
-                "Spore rot spreads up your arms. A draught or a shrine could burn it out. (2/3)",
-                "La podredumbre sube por tus brazos. Un tónico o un santuario podrían quemarla. (2/3)"
+                "Spore rot spreads up your arms. A draught or a shrine could burn it out. (2/3: -1 health every 3 decisions)",
+                "La podredumbre sube por tus brazos. Un tónico o un santuario podrían quemarla. (2/3: -1 salud cada 3 decisiones)"
             )),
-            _ => {
-                self.h().hp = 0;
-                self.cause = bi!("was consumed by the mycelium", "fue consumido por el micelio");
-            }
+            _ => self.note(tr!(
+                "The rot reaches your chest. Every breath feeds it. (3/3: -1 health every 2 decisions)",
+                "La podredumbre llega a tu pecho. Cada aliento la alimenta. (3/3: -1 salud cada 2 decisiones)"
+            )),
         }
     }
 
@@ -2352,6 +2375,31 @@ mod tests {
         assert_eq!(g.party_len(), 0);
         assert!(!g.world.children.iter().any(|c| c.name == name), "a fallen child is no longer an heir");
         assert!(g.world.chronicle.last().unwrap().contains(&name));
+    }
+
+    #[test]
+    fn spore_rot_kills_slowly() {
+        let mut g = sample_family();
+        g.descend(1);
+        g.h().pack.retain(|i| i.id != ItemId::SporeMask);
+        g.h().hp = 10;
+        for _ in 0..5 {
+            g.infect();
+        }
+        assert_eq!(g.h().infection, 3);
+        assert_eq!(g.h().hp, 10, "infection alone never kills on the spot");
+        g.world.resources.iter_mut().for_each(|r| r.stock = 0);
+        let start = g.h().decisions;
+        let mut n = 0;
+        while g.h().hp > 0 && n < 100 {
+            g.h().hunger = HUNGER_MAX;
+            g.h().hp = g.h().hp.min(10);
+            let before = g.h().hp;
+            g.decision_tick();
+            assert!(before - g.h().hp <= 4, "at most a slow drain per decision");
+            n += 1;
+        }
+        assert!(g.h().decisions - start >= 8, "several decisions to react before rot is lethal");
     }
 
     #[test]
